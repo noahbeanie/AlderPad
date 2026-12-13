@@ -5,12 +5,12 @@
 <h1 align="center">AlderPad</h1>
 
 <p align="center">
-  A fast, 9 MB native notes app built with Tauri &amp; Rust.<br />
-  Local files you own. Opens instantly. Zero bloat.
+  A fast, lightweight desktop notes app built with Tauri &amp; Rust.<br />
+  Opens instantly. Zero bloat.
 </p>
 
 <p align="center">
-  <a href="https://github.com/noahbeanie/alderpad/releases/latest"><strong>Download Latest Release</strong></a>
+  <a href="https://github.com/noahbeanie/AlderPad/releases/latest"><strong>Download Latest Release</strong></a>
   &nbsp;·&nbsp;
   macOS · Windows · Linux
 </p>
@@ -25,11 +25,11 @@
 
 ---
 
-AlderPad is a desktop notes app designed to open instantly and stay out of your way. Every note lives as a standard `.md` file inside whatever local or network folder you choose, with no database, no account, and no cloud sync layer sitting between you and your writing.
+AlderPad is a desktop notes app that launches in a split second and stays out of your way. Pick any folder on your computer or network drive, organize notes with folders and pins, and write without accounts, sync layers, or subscriptions.
 
 ### Install
 
-Grab the installer for your OS from the **[Releases page](https://github.com/noahbeanie/alderpad/releases/latest)**:
+Grab the installer for your OS from the **[Releases page](https://github.com/noahbeanie/AlderPad/releases/latest)**:
 
 - **macOS** — Download the `.dmg` (Universal: Apple Silicon & Intel), open it, and drag **AlderPad** into Applications.
   *First launch note: because releases aren't Apple-notarized yet, run `xattr -cr /Applications/AlderPad.app` once in Terminal if macOS blocks it.*
@@ -74,8 +74,8 @@ sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev 
 ```
 
 ```bash
-git clone https://github.com/noahbeanie/alderpad.git
-cd alderpad
+git clone https://github.com/noahbeanie/AlderPad.git
+cd AlderPad
 npm install
 
 npm run tauri dev       # Run in development
