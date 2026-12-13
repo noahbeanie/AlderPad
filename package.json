@@ -2,7 +2,7 @@
   "name": "alderpad",
   "private": true,
   "version": "0.1.0",
-  "description": "A lightweight, offline-first markdown notebook for Linux, Windows, and macOS.",
+  "description": "A fast, lightweight desktop notes app for macOS, Windows, and Linux.",
   "license": "MIT",
   "repository": {
     "type": "git",

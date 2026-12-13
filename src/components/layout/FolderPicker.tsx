@@ -66,7 +66,7 @@ export function FolderPicker() {
             className="text-sm text-text-muted mb-6 animate-fade-in-up"
             style={{ animationDelay: "100ms" }}
           >
-            Pick a folder to store your Markdown notes.
+            Pick a folder to store your notes.
           </p>
           <div
             className="animate-fade-in-up"

@@ -5,8 +5,8 @@
 <h1 align="center">AlderPad</h1>
 
 <p align="center">
-  A fast, 9 MB native markdown notebook built in Rust.<br />
-  Plain <code>.md</code> files on disk. Calm interface. Zero bloat.
+  A fast, 9 MB native notes app built with Tauri &amp; Rust.<br />
+  Local files you own. Opens instantly. Zero bloat.
 </p>
 
 <p align="center">
@@ -40,8 +40,8 @@ Grab the installer for your OS from the **[Releases page](https://github.com/noa
 ### What's inside
 
 - **Fast, tiny footprint.** Tauri v2 + Rust backend with an in-memory full-text search index and a ~9 MB standalone binary.
-- **Calm editor.** Rich Markdown editing with `/` slash commands (headings, checklists, callouts, toggles, tables, code blocks, highlights, timestamps), floating formatting toolbar, pasted images, and a raw source toggle.
-- **Simple organization.** Pinned notes at the top, drag-to-reorder folders and notes, daily notes (`Today`), reusable plain-`.md` templates you edit right inside the app, and automatic `[[wikilink]]` updates when notes move or rename.
+- **Rich editor.** Clean formatting with `/` slash commands (headings, checklists, callouts, toggles, tables, code blocks, highlights, timestamps), floating selection toolbar, pasted images, and an optional raw Markdown view.
+- **Simple organization.** Pinned notes at the top, drag-to-reorder folders and notes, daily notes (`Today`), reusable templates you edit right inside the app, and automatic `[[wikilink]]` updates when notes move or rename.
 - **Built for daily use.** Centered full-text search with highlighted snippets, customizable cross-platform shortcuts (`⌘` on macOS, `Ctrl` on Linux and Windows), soft-delete `.trash/` recovery, multi-window note view, and PDF / HTML / Markdown export.
 
 ### Light & Dark Themes (Defaults to System Theme)

@@ -4068,7 +4068,7 @@ const STARTER_NOTES: &[(&str, &str)] = &[
         "Welcome to AlderPad.md",
         r#"# Welcome to AlderPad
 
-AlderPad is a fast, offline-first markdown notebook. Every note you write is saved as a plain `.md` file right inside your chosen folder — no cloud lock-in, no accounts, and no proprietary database.
+AlderPad is a fast, lightweight desktop notes app. Every note you write is saved as a plain `.md` file right inside your chosen folder — no lock-in, no accounts, and no proprietary database.
 
 > [!TIP]
 > Feel free to edit or delete these starter notes whenever you're ready. Deleted notes move to **Settings → Folder → Recently Deleted** with instant Undo.
@@ -4143,7 +4143,7 @@ Notice the **Backlinks** panel at the bottom of this note — it automatically t
         "Getting Started/Organization & Shortcuts.md",
         r#"# Organization & Shortcuts
 
-AlderPad keeps your sidebar calm and predictable across three clean sections: **Pinned**, **Folders**, and **Notes**.
+AlderPad organizes your sidebar into three clean sections: **Pinned**, **Folders**, and **Notes**.
 
 ## Folders, Pinning & Drag-and-Drop
 

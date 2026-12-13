@@ -35,7 +35,7 @@ install_icon 512 "$ROOT_DIR/src-tauri/icons/icon.png"
 cat > "$APP_DIR/alderpad.desktop" <<EOF
 [Desktop Entry]
 Name=AlderPad
-Comment=Lightweight offline-first markdown notes
+Comment=Fast, lightweight desktop notes
 Exec=$BIN_DEST %F
 Icon=alderpad
 Terminal=false
