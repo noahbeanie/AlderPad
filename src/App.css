@@ -1,0 +1,1375 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+/* Use class-based dark mode instead of media query */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Theme color tokens - Warm Alder Light (default) */
+:root {
+  --color-bg: #fcfbf7;
+  --color-bg-secondary: #f4f1ea;
+  --color-bg-muted: rgba(45, 42, 36, 0.06);
+  --color-bg-emphasis: rgba(45, 42, 36, 0.1);
+  --color-text: #22201c;
+  --color-text-muted: #726c60;
+  --color-text-inverse: #fcfbf7;
+  --color-border: rgba(45, 42, 36, 0.09);
+  --color-accent: #3d6347;
+  --color-selection: rgba(217, 169, 78, 0.34);
+  --color-highlight: rgba(234, 189, 86, 0.36);
+
+  /* Editor font settings - simplified (overridden by ThemeContext) */
+  --editor-font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+  --editor-base-font-size: 15px;
+  --editor-bold-weight: 600;
+  --editor-line-height: 1.65;
+  --editor-paragraph-spacing: 0.875em;
+
+  /* Computed header sizes (set by ThemeContext based on base size) */
+  --editor-h1-size: 34px;
+  --editor-h2-size: 26px;
+  --editor-h3-size: 22px;
+  --editor-h4-size: 18px;
+  --editor-h5-size: 15px;
+  --editor-h6-size: 15px;
+
+  /* Syntax highlighting colors - Light (Warm GitHub) */
+  --color-syntax-keyword: #b43c3c;
+  --color-syntax-string: #2c5b43;
+  --color-syntax-number: #1f5c8f;
+  --color-syntax-comment: #7b756b;
+  --color-syntax-function: #6b4899;
+  --color-syntax-variable: #b85c19;
+  --color-syntax-type: #2c6e49;
+  --color-syntax-operator: #b43c3c;
+  --color-syntax-attr: #1f5c8f;
+
+  /* Inline code color */
+  --color-code: #a3432b;
+}
+
+/* Theme color tokens - Warm Alder Dark */
+.dark {
+  --color-bg: #181714;
+  --color-bg-secondary: #12110f;
+  --color-bg-muted: rgba(244, 241, 234, 0.06);
+  --color-bg-emphasis: rgba(244, 241, 234, 0.1);
+  --color-text: #f3efe6;
+  --color-text-muted: #9e978b;
+  --color-text-inverse: #141311;
+  --color-border: rgba(244, 241, 234, 0.08);
+  --color-accent: #7da886;
+  --color-selection: rgba(217, 169, 78, 0.3);
+  --color-highlight: rgba(217, 169, 78, 0.28);
+
+  /* Syntax highlighting colors - Dark */
+  --color-syntax-keyword: #e06c75;
+  --color-syntax-string: #95c79e;
+  --color-syntax-number: #79b8ff;
+  --color-syntax-comment: #8b857b;
+  --color-syntax-function: #c2a6f0;
+  --color-syntax-variable: #e6a15c;
+  --color-syntax-type: #84c590;
+  --color-syntax-operator: #e06c75;
+  --color-syntax-attr: #79b8ff;
+
+  /* Inline code color */
+  --color-code: #e2846c;
+}
+
+/* Register theme colors with Tailwind */
+@theme {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --font-serif:
+    ui-serif, Georgia, Cambria, "Times New Roman", Times, serif,
+    "Apple Color Emoji";
+  --font-mono:
+    ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, "Courier New",
+    monospace;
+
+  /* Custom font sizes */
+  --text-2xs: 0.75rem; /* 12px */
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.8125rem; /* 13px */
+  --text-xs--line-height: 1.25rem;
+
+  /* Background colors */
+  --color-bg: var(--color-bg);
+  --color-bg-secondary: var(--color-bg-secondary);
+  --color-bg-muted: var(--color-bg-muted);
+  --color-bg-emphasis: var(--color-bg-emphasis);
+
+  /* Text colors */
+  --color-text: var(--color-text);
+  --color-text-muted: var(--color-text-muted);
+  --color-text-inverse: var(--color-text-inverse);
+
+  /* Border colors */
+  --color-border: var(--color-border);
+
+  /* Accent colors */
+  --color-accent: var(--color-accent);
+}
+
+/* Base styles */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Windows keeps its native title bar (no in-app titlebar spacer); a top border
+   separates the app content from the themed caption. */
+.platform-windows #root {
+  border-top: 1px solid var(--color-border);
+}
+
+/* macOS transparent title bar support */
+.titlebar-drag-region {
+  -webkit-app-region: drag;
+}
+
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Text and image selection highlight */
+::selection {
+  background-color: var(--color-selection);
+}
+
+::-moz-selection {
+  background-color: var(--color-selection);
+}
+
+/* Hide scrollbar while allowing scroll */
+.scrollbar-none {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE/Edge */
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none; /* Chrome, Safari, Opera */
+}
+
+/* Keep layout width stable when vertical scrollbar appears */
+.scrollbar-gutter-stable {
+  scrollbar-gutter: stable;
+}
+
+/* Link tooltip in editor */
+.prose a {
+  position: relative;
+}
+
+.prose a::after {
+  content: "Ctrl + click to open";
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--color-text-inverse);
+  background-color: var(--color-text);
+  border-radius: 0.25rem;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+  margin-bottom: 0.25rem;
+  z-index: 50;
+}
+
+/* Mac-specific tooltip */
+.platform-mac .prose a::after {
+  content: "⌘ + click to open";
+}
+
+.prose a:hover::after {
+  opacity: 1;
+}
+
+/* Smooth theme transitions */
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+/* Command palette animations */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.15s ease-out;
+}
+
+.animate-slide-down {
+  animation: slide-down 0.2s ease-out;
+}
+
+/* Staggered fade-in-up animation for welcome screen */
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 0.5s ease-out forwards;
+  opacity: 0;
+}
+
+/* Editor layout - max-width from settings */
+.ProseMirror {
+  max-width: var(--editor-max-width, 48rem) !important;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Editor font customization - simplified */
+.prose {
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-base-font-size);
+  font-weight: 400;
+  line-height: var(--editor-line-height);
+  color: var(--color-text);
+}
+
+/* Ensure prose text color follows theme in dark mode */
+.prose
+  :where(p, li, blockquote, code, pre, td, th):not(
+    :where([class~="not-prose"], [class~="not-prose"] *)
+  ) {
+  color: var(--color-text);
+}
+
+.prose
+  :where(h1, h2, h3, h4, h5, h6):not(
+    :where([class~="not-prose"], [class~="not-prose"] *)
+  ) {
+  color: var(--color-text);
+}
+
+/* Headings - all use the same font family with computed sizes */
+.prose h1 {
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-h1-size);
+  font-weight: var(--editor-bold-weight);
+  line-height: 1.2;
+  margin-top: 1em;
+  margin-bottom: 0.35em;
+}
+
+.prose h2 {
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-h2-size);
+  font-weight: var(--editor-bold-weight);
+  line-height: 1.3;
+  margin-top: 1em;
+  margin-bottom: 0.35em;
+}
+
+.prose h3 {
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-h3-size);
+  font-weight: var(--editor-bold-weight);
+  line-height: 1.3;
+  margin-top: 1em;
+  margin-bottom: 0.5em;
+}
+
+.prose h4 {
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-h4-size);
+  font-weight: var(--editor-bold-weight);
+  line-height: 1.3;
+  margin-top: 1.25em;
+  margin-bottom: 0.5em;
+}
+
+.prose h5,
+.prose h6 {
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-h5-size);
+  font-weight: var(--editor-bold-weight);
+  line-height: 1.3;
+  margin-top: 0.5em;
+  margin-bottom: 0.25em;
+}
+
+/* Bold text uses the same weight as headings */
+.prose strong,
+.prose b {
+  font-weight: var(--editor-bold-weight);
+  color: var(--color-text);
+}
+
+/* Code blocks and inline code */
+.prose :where(code):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  color: var(--color-code);
+  background-color: var(--color-bg-muted);
+  padding: 0.15em 0.3em;
+  border-radius: 0.25rem;
+  font-size: 0.875em;
+  font-weight: 500;
+}
+
+/* Remove backticks from inline code */
+.prose
+  :where(code):not(
+    :where([class~="not-prose"], [class~="not-prose"] *)
+  )::before,
+.prose
+  :where(code):not(
+    :where([class~="not-prose"], [class~="not-prose"] *)
+  )::after {
+  content: "";
+}
+
+/* Code blocks via NodeView wrapper */
+.code-block-wrapper {
+  position: relative;
+  margin: 1em 0;
+}
+
+.code-block-wrapper pre {
+  background-color: var(--color-bg-muted);
+  color: var(--color-text);
+  border-radius: 0.5rem;
+  padding: 2rem 1rem 0.75rem;
+  overflow-x: auto;
+}
+
+.code-block-wrapper pre code {
+  background-color: transparent;
+  color: var(--color-text);
+  padding: 0;
+  font-size: 0.933em;
+  font-weight: 400;
+}
+
+/* Language selector */
+.code-block-language-selector {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.5rem;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  opacity: 0.5;
+  transition: opacity 0.15s;
+}
+
+.code-block-wrapper:hover .code-block-language-selector,
+.code-block-language-selector:focus-within {
+  opacity: 1;
+}
+
+/* Inline highlight mark (==highlighted==) */
+.prose mark.alderpad-highlight {
+  background-color: var(--color-highlight);
+  color: inherit;
+  padding: 0.05em 0.2em;
+  border-radius: 0.2rem;
+}
+
+/* Callout blocks (> [!NOTE] / TIP / WARNING / INFO) */
+.alderpad-callout {
+  margin: 1em 0;
+  border-radius: 0.625rem;
+  border: 1px solid var(--color-border);
+  padding: 0.8rem 1rem;
+  background-color: color-mix(in srgb, var(--color-bg-secondary) 80%, var(--color-bg));
+}
+
+.alderpad-callout[data-callout-type="note"] {
+  border-color: var(--color-border);
+  background-color: color-mix(in srgb, var(--color-bg-secondary) 85%, var(--color-bg));
+}
+
+.alderpad-callout[data-callout-type="tip"] {
+  border-color: color-mix(in srgb, var(--color-accent) 20%, var(--color-border));
+  background-color: color-mix(in srgb, var(--color-accent) 6%, var(--color-bg));
+}
+
+.alderpad-callout[data-callout-type="warning"] {
+  border-color: color-mix(in srgb, #c78b2f 24%, var(--color-border));
+  background-color: color-mix(in srgb, #c78b2f 7%, var(--color-bg));
+}
+
+.alderpad-callout[data-callout-type="info"] {
+  border-color: color-mix(in srgb, #4b7399 24%, var(--color-border));
+  background-color: color-mix(in srgb, #4b7399 7%, var(--color-bg));
+}
+
+.alderpad-callout-content > :first-child {
+  margin-top: 0;
+}
+
+.alderpad-callout-content > :last-child {
+  margin-bottom: 0;
+}
+
+/* Collapsible Toggle / Details block */
+.alderpad-toggle {
+  margin: 0.75em 0;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-border);
+  background-color: color-mix(in srgb, var(--color-bg-secondary) 60%, transparent);
+  padding: 0.5rem 0.75rem;
+}
+
+.alderpad-toggle-body > :first-child {
+  margin-top: 0.35rem;
+}
+
+.alderpad-toggle-body > :last-child {
+  margin-bottom: 0;
+}
+
+/* Resizable image container */
+.alderpad-image-wrapper {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin: 0.75em 0;
+  line-height: 0;
+}
+
+.alderpad-image-wrapper img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+  margin: 0 !important;
+  cursor: zoom-in;
+}
+
+.alderpad-image-wrapper.is-selected img {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Syntax highlighting tokens */
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in {
+  color: var(--color-syntax-keyword);
+}
+
+.hljs-string,
+.hljs-doctag,
+.hljs-regexp {
+  color: var(--color-syntax-string);
+}
+
+.hljs-number,
+.hljs-literal {
+  color: var(--color-syntax-number);
+}
+
+.hljs-comment {
+  color: var(--color-syntax-comment);
+  font-style: italic;
+}
+
+.hljs-function,
+.hljs-title.function_ {
+  color: var(--color-syntax-function);
+}
+
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag {
+  color: var(--color-syntax-variable);
+}
+
+.hljs-type,
+.hljs-title.class_ {
+  color: var(--color-syntax-type);
+}
+
+.hljs-meta,
+.hljs-symbol {
+  color: var(--color-syntax-operator);
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-params {
+  color: var(--color-syntax-attr);
+}
+
+.hljs-section,
+.hljs-name {
+  color: var(--color-syntax-variable);
+}
+
+.hljs-deletion {
+  color: var(--color-syntax-variable);
+  background-color: rgba(224, 108, 117, 0.1);
+}
+
+.hljs-addition {
+  color: var(--color-syntax-string);
+  background-color: rgba(152, 195, 121, 0.1);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: var(--editor-bold-weight);
+}
+
+/* Fallback for code blocks not using NodeView (e.g. frontmatter pre) */
+.prose
+  :where(pre):not(
+    :where(
+      .code-block-wrapper pre,
+      [class~="not-prose"],
+      [class~="not-prose"] *
+    )
+  ) {
+  background-color: var(--color-bg-muted);
+  color: var(--color-text);
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+}
+
+.prose
+  :where(pre code):not(
+    :where(
+      .code-block-wrapper pre code,
+      [class~="not-prose"],
+      [class~="not-prose"] *
+    )
+  ) {
+  background-color: transparent;
+  padding: 0;
+  font-size: 0.933em;
+  font-weight: 400;
+}
+
+/* Frontmatter block (YAML metadata) — must follow generic pre rules */
+.prose
+  :where(pre.frontmatter):not(
+    :where([class~="not-prose"], [class~="not-prose"] *)
+  ) {
+  background-color: var(--color-bg-muted);
+  color: var(--color-text-muted);
+  border: 1px dashed var(--color-border);
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+/* Links - solid bottom border, muted at rest */
+.prose :where(a):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  color: var(--color-text);
+  text-decoration: none;
+  font-weight: 500;
+  border-bottom: 1px solid currentcolor;
+  transition: color 0.15s;
+}
+.prose
+  :where(a):not(:where([class~="not-prose"], [class~="not-prose"] *)):hover {
+  color: var(--color-text-muted);
+}
+
+/* Wikilinks - dashed bottom border to distinguish from external links */
+.prose span[data-wikilink] {
+  color: var(--color-accent);
+  text-decoration: none;
+  font-weight: 500;
+  border-bottom: 1px dashed color-mix(in srgb, var(--color-accent) 60%, transparent);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, opacity 0.15s;
+}
+.prose span[data-wikilink]:hover {
+  opacity: 0.8;
+}
+.prose span[data-wikilink][data-wikilink-unresolved="true"] {
+  color: var(--color-text-muted);
+  border-bottom: 1px dotted color-mix(in srgb, var(--color-text-muted) 65%, transparent);
+}
+.prose span[data-wikilink][data-wikilink-unresolved="true"]:hover {
+  color: var(--color-text);
+  border-bottom-color: var(--color-accent);
+}
+
+/* Blockquotes */
+.prose
+  :where(blockquote):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  color: var(--color-text-muted);
+  border-left-color: var(--color-border);
+  border-inline-start-color: var(--color-border);
+}
+
+/* Search match highlighting - uses the selection color */
+.search-match {
+  background-color: color-mix(in srgb, var(--color-selection), transparent 50%);
+}
+.search-match-active {
+  background-color: var(--color-selection);
+}
+
+/* Horizontal rules */
+.prose :where(hr):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  border-color: color-mix(in srgb, var(--color-text) 15%, transparent);
+  margin-top: 1.75em;
+  margin-bottom: 1.75em;
+}
+
+/* Prose spacing - fixed paragraph spacing */
+.prose p {
+  margin-top: 0;
+  margin-bottom: var(--editor-paragraph-spacing);
+}
+
+.prose ul,
+.prose ol {
+  margin-top: 0;
+  margin-bottom: var(--editor-paragraph-spacing);
+  padding-left: 1.25em;
+  padding-inline-start: 1.25em;
+}
+
+/* Remove extra margins from nested lists */
+.prose li > ul,
+.prose li > ol {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.prose li {
+  margin-top: 0;
+  margin-bottom: 0;
+  padding-left: 0.25em;
+  padding-inline-start: 0.25em;
+}
+
+/* List markers - use muted stone color */
+.prose :where(ul > li)::marker {
+  color: var(--color-text-muted);
+}
+
+.prose :where(ol > li)::marker {
+  color: var(--color-text-muted);
+}
+
+.prose li > p {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.prose > :first-child {
+  margin-top: 0;
+}
+
+.prose > :last-child {
+  margin-bottom: 0;
+}
+
+/* Task list checkbox styles */
+ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0 !important;
+  padding-inline-start: 0 !important;
+  margin-top: 0.5em;
+  margin-bottom: 0.5em;
+}
+
+ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+}
+
+ul[data-type="taskList"] li > label {
+  flex-shrink: 0;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  height: 1.6em; /* Match text line height */
+}
+
+ul[data-type="taskList"] li > label input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  border: 1.5px solid color-mix(in srgb, var(--color-text) 25%, transparent);
+  border-radius: 3px;
+  background-color: transparent;
+  cursor: pointer;
+  position: relative;
+  flex-shrink: 0;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+ul[data-type="taskList"] li > label input[type="checkbox"]:checked {
+  background-color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+ul[data-type="taskList"] li > label input[type="checkbox"]:checked::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* SVG checkmark for pixel-perfect centering */
+  background: var(--color-text-inverse);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 12 12' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M2.5 6L5 8.5L9.5 3.5' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  -webkit-mask-size: 10px;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 12 12' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M2.5 6L5 8.5L9.5 3.5' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask-size: 10px;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}
+
+ul[data-type="taskList"] li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+ul[data-type="taskList"] li > div > p {
+  margin: 0;
+}
+
+ul[data-type="taskList"] li[data-checked="true"] > div {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* Task list spacing - breathing room between items */
+ul[data-type="taskList"] > li {
+  padding-top: 0.125em;
+  padding-bottom: 0.125em;
+}
+
+/* Space around nested task lists */
+ul[data-type="taskList"] ul[data-type="taskList"] {
+  margin-top: 0.2em; /* Space between parent text and first child */
+  margin-bottom: 0em; /* Small space after last child */
+}
+
+/* Table styles */
+.prose table,
+table.not-prose {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid color-mix(in srgb, var(--color-text) 15%, transparent);
+  border-radius: 6px;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin-top: 1em;
+  margin-bottom: 1em;
+  font-size: var(--editor-base-font-size);
+  color: var(--color-text);
+  /* Hide scrollbar but keep horizontal scrolling */
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE/Edge */
+}
+
+.prose table::-webkit-scrollbar,
+table.not-prose::-webkit-scrollbar {
+  display: none; /* Chrome/Safari */
+}
+
+.prose table th,
+.prose table td,
+table.not-prose th,
+table.not-prose td {
+  border: 0;
+  border-right: 1px solid color-mix(in srgb, var(--color-text) 15%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-text) 15%, transparent);
+  padding: 0.5em 0.75em;
+  text-align: left;
+  vertical-align: top;
+  min-width: 120px;
+}
+
+/* Avoid double lines with separate border model */
+.prose table th:last-child,
+.prose table td:last-child,
+table.not-prose th:last-child,
+table.not-prose td:last-child {
+  border-right: none;
+}
+
+.prose table tr:last-child th,
+.prose table tr:last-child td,
+table.not-prose tr:last-child th,
+table.not-prose tr:last-child td {
+  border-bottom: none;
+}
+
+.prose table th,
+table.not-prose th {
+  font-weight: var(--editor-bold-weight);
+  background-color: var(--color-bg-muted);
+}
+
+/* Remove all margins inside table cells - cell padding handles spacing */
+.prose table td > *,
+.prose table th > *,
+table.not-prose td > *,
+table.not-prose th > * {
+  margin: 0;
+}
+
+/* TipTap table selection styles */
+.selectedCell::after {
+  z-index: 2;
+  position: absolute;
+  content: "";
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--color-selection);
+  pointer-events: none;
+}
+
+/* stylelint-disable selector-class-pattern */
+
+/* Table wrapper - scrollable container with border (class name generated by TipTap) */
+.tableWrapper {
+  margin: 1em 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border: none;
+  border-radius: 0;
+
+  /* Hide scrollbar but keep scrollability */
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE/Edge */
+}
+
+.tableWrapper::-webkit-scrollbar {
+  display: none; /* Chrome/Safari */
+}
+
+.tableWrapper table {
+  margin: 0;
+  width: max-content !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+}
+
+/* stylelint-enable selector-class-pattern */
+
+.prose table td,
+.prose table th,
+table.not-prose td,
+table.not-prose th {
+  position: relative;
+}
+
+/* Radix UI tooltip animations */
+@keyframes tooltip-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes tooltip-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes tooltip-zoom-in {
+  from {
+    transform: scale(0.95);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes tooltip-zoom-out {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(0.95);
+  }
+}
+
+@keyframes tooltip-slide-in-from-top {
+  from {
+    transform: translateY(-2px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes tooltip-slide-in-from-top-4 {
+  from {
+    transform: translateY(-4px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes tooltip-slide-in-from-bottom {
+  from {
+    transform: translateY(2px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes tooltip-slide-in-from-left {
+  from {
+    transform: translateX(-2px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes tooltip-slide-in-from-right {
+  from {
+    transform: translateX(2px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.animate-in {
+  animation-duration: 150ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  animation-fill-mode: both;
+}
+
+.animate-out {
+  animation-duration: 100ms;
+  animation-timing-function: ease-out;
+  animation-fill-mode: both;
+}
+
+.fade-in-0 {
+  animation-name: tooltip-fade-in;
+}
+
+.fade-out-0 {
+  animation-name: tooltip-fade-out;
+}
+
+.zoom-in-95 {
+  animation-name: tooltip-zoom-in;
+}
+
+.zoom-out-95 {
+  animation-name: tooltip-zoom-out;
+}
+
+.slide-in-from-top-2 {
+  animation-name: tooltip-slide-in-from-top;
+}
+
+.slide-in-from-top-4 {
+  animation-name: tooltip-slide-in-from-top-4;
+}
+
+.slide-in-from-bottom-2 {
+  animation-name: tooltip-slide-in-from-bottom;
+}
+
+.slide-in-from-left-2 {
+  animation-name: tooltip-slide-in-from-left;
+}
+
+.slide-in-from-right-2 {
+  animation-name: tooltip-slide-in-from-right;
+}
+
+/* Suppress all transitions during interface zoom changes */
+.zoom-no-transition *,
+.zoom-no-transition *::before,
+.zoom-no-transition *::after {
+  transition: none !important;
+}
+
+/* Suppress sidebar transition during drag resize */
+.sidebar-no-transition [data-sidebar] {
+  transition: none !important;
+}
+
+/* Print styles for clean PDF export */
+@page {
+  margin: 0.75in;
+}
+
+@media print {
+  /* Disable all transitions to prevent color flashing after print */
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  /* Force white background and black text for printing - only for visible content */
+  body,
+  #root,
+  .prose,
+  .prose *,
+  .ProseMirror,
+  .ProseMirror * {
+    background: white !important;
+    color: black !important;
+    box-shadow: none !important;
+  }
+
+  /* Remove all height/overflow constraints to allow multi-page printing */
+  html,
+  body,
+  #root,
+  #root > div,
+  #root > div > div,
+  .flex-1,
+  .flex-1 > div {
+    height: auto !important;
+    overflow: visible !important;
+    max-height: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    border: none !important;
+    border-top: none !important;
+    border-bottom: none !important;
+    border-left: none !important;
+    border-right: none !important;
+    outline: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Hide sidebar, TOC rail, and backlinks when printing */
+  [data-sidebar],
+  [data-toc-rail],
+  [data-backlinks] {
+    display: none !important;
+  }
+
+  /* Hide all UI elements - only show editor content */
+  [data-tauri-drag-region],
+  button,
+  .dropdown,
+  .tooltip,
+  .toast,
+  .modal,
+  .dialog,
+  [role="dialog"],
+  [data-radix-portal],
+  nav,
+  header,
+  footer {
+    display: none !important;
+  }
+
+  /* Hide toolbar and format bar when printing */
+  [data-tauri-drag-region],
+  [data-format-bar] {
+    display: none !important;
+  }
+
+  /* Make editor container expand for printing */
+  .flex-1 {
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  /* The editor content area and scroll container use absolute positioning
+     which collapses to zero height in print. Switch to static flow. */
+  [data-editor-content-area] {
+    position: static !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  [data-editor-scroll] {
+    position: static !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  /* Make editor full width for printing and remove editor padding */
+  .ProseMirror {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
+    overflow-wrap: break-word !important;
+  }
+
+  .prose {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow-wrap: break-word !important;
+  }
+
+  /* Ensure page breaks work well */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  p,
+  blockquote,
+  pre,
+  table {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  /* Preserve code block background for printing */
+  .code-block-wrapper pre {
+    background: #f5f5f5 !important;
+    color: black !important;
+  }
+
+  /* Hide language selector in print */
+  .code-block-language-selector {
+    display: none !important;
+  }
+
+  /* Preserve AlderPad highlights, callouts, toggles, and checklists in Print / PDF */
+  .ProseMirror mark,
+  .ProseMirror mark.alderpad-highlight,
+  .ProseMirror .alderpad-callout,
+  .ProseMirror ul[data-type="taskList"] input[type="checkbox"] {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .ProseMirror mark,
+  .ProseMirror mark.alderpad-highlight {
+    background: rgba(234, 189, 86, 0.38) !important;
+    color: black !important;
+    padding: 0.05em 0.2em !important;
+    border-radius: 3px !important;
+  }
+
+  .ProseMirror .alderpad-callout {
+    border: 1px solid #d5d0c5 !important;
+    border-radius: 8px !important;
+    background: #f6f4ee !important;
+    padding: 0.75rem 1rem !important;
+    margin: 0.85em 0 !important;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  /* Keep descendants inside callout transparent so .ProseMirror * doesn't paint white bars */
+  .ProseMirror .alderpad-callout * {
+    background: transparent !important;
+  }
+
+  .ProseMirror .alderpad-callout[data-callout-type="warning"] {
+    border-color: #dfcaa4 !important;
+  }
+
+  .ProseMirror .alderpad-callout[data-callout-type="info"] {
+    border-color: #bccbd8 !important;
+  }
+
+  .ProseMirror .alderpad-callout[data-callout-type="tip"] {
+    border-color: #bdd1c3 !important;
+  }
+
+  .ProseMirror .alderpad-callout button {
+    display: inline-flex !important;
+    color: #555 !important;
+    font-weight: 600 !important;
+  }
+
+  .ProseMirror .alderpad-callout mark,
+  .ProseMirror .alderpad-callout mark.alderpad-highlight {
+    background: rgba(234, 189, 86, 0.38) !important;
+  }
+
+  .ProseMirror .alderpad-toggle {
+    border: 1px solid #dcd7cc !important;
+    border-radius: 6px !important;
+    padding: 0.5rem 0.75rem !important;
+    margin: 0.75em 0 !important;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  /* Always expand toggle bodies in print so hidden notes are never cut off */
+  .ProseMirror .alderpad-toggle .alderpad-toggle-body {
+    display: block !important;
+  }
+
+  /* Ensure links are underlined and show URL */
+  a {
+    text-decoration: underline !important;
+    color: black !important;
+  }
+
+  /* Hide link tooltips when printing */
+  a::after {
+    display: none !important;
+  }
+
+  /* Render wikilinks as regular text when printing */
+  .prose span[data-wikilink],
+  .prose span[data-wikilink]:hover {
+    border-bottom: none !important;
+    cursor: default !important;
+    color: black !important;
+    text-decoration: none !important;
+  }
+
+  /* Make code blocks readable (higher specificity than .ProseMirror *) */
+  .ProseMirror code,
+  .ProseMirror pre {
+    background: #f5f5f5 !important;
+    border: none !important;
+    color: black !important;
+  }
+
+  /* Table borders for printing - subtle styling with outer border */
+  .ProseMirror table {
+    border: 1px solid #d0d0d0 !important;
+    border-collapse: collapse !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    table-layout: fixed !important;
+    overflow-wrap: break-word !important;
+  }
+
+  .ProseMirror th,
+  .ProseMirror td {
+    border: none !important;
+    border-bottom: 1px solid #e5e5e5 !important;
+  }
+
+  .ProseMirror th {
+    background: #fafafa !important;
+    border-bottom: 1px solid #d0d0d0 !important;
+  }
+
+  /* Remove border from last row */
+  tr:last-child td {
+    border-bottom: none !important;
+  }
+
+  /* Render task list checkboxes cleanly in Print / PDF */
+  ul[data-type="taskList"] input[type="checkbox"] {
+    display: inline-block !important;
+    border: 1.5px solid #666 !important;
+    width: 0.9rem !important;
+    height: 0.9rem !important;
+  }
+
+  ul[data-type="taskList"] input[type="checkbox"]:checked {
+    background-color: #3d6347 !important;
+    border-color: #3d6347 !important;
+  }
+
+  /* Ensure images fit on page */
+  img {
+    max-width: 100% !important;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+}
+
+/*
+ * Fix: Radix context menu auto-selects first item at zoom < 100%.
+ * At non-100% zoom, the pointerup from the right-click lands on the first
+ * menu item due to coordinate mismatch. Briefly disabling pointer-events
+ * ensures the stale pointerup is ignored.
+ */
+[data-radix-menu-content][data-state="open"] {
+  pointer-events: none;
+  animation: radixMenuEnablePointer 100ms linear forwards;
+}
+
+@keyframes radixMenuEnablePointer {
+  0%,
+  99% {
+    pointer-events: none;
+  }
+  100% {
+    pointer-events: auto;
+  }
+}

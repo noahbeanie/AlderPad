@@ -1,0 +1,127 @@
+import { useState, useEffect, useCallback, useRef } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../ui";
+import { Input } from "../ui";
+
+interface FolderNameDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: (name: string) => void | Promise<void>;
+  title?: string;
+  description?: string;
+  confirmLabel?: string;
+  defaultValue?: string;
+}
+
+function validateFolderName(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed === "." || trimmed === ".." || trimmed.includes("..")) {
+    return 'Folder name cannot contain ".." or be "."';
+  }
+  if (/[/\\]/.test(trimmed)) {
+    return 'Folder name cannot contain "/" or "\\"';
+  }
+  if (/[<>:"|?*\x00-\x1f]/.test(trimmed)) {
+    return "Folder name contains invalid characters";
+  }
+  if (trimmed.startsWith(".")) {
+    return "Folder name cannot start with a dot";
+  }
+  return null;
+}
+
+export function FolderNameDialog({
+  open,
+  onOpenChange,
+  onConfirm,
+  title = "Create New Folder",
+  description = "Enter a name for your new folder",
+  confirmLabel = "Create",
+  defaultValue = "",
+}: FolderNameDialogProps) {
+  const [name, setName] = useState(defaultValue);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      setName(defaultValue);
+      setIsSubmitting(false);
+      // Auto-focus with delay to ensure dialog is rendered
+      setTimeout(() => inputRef.current?.focus(), 50);
+    }
+  }, [open, defaultValue]);
+
+  const validationError = validateFolderName(name);
+  const canConfirm = Boolean(name.trim()) && !validationError && !isSubmitting;
+
+  const handleConfirm = useCallback(async () => {
+    const trimmed = name.trim();
+    if (!trimmed || validateFolderName(trimmed) || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      await onConfirm(trimmed);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [name, onConfirm, isSubmitting]);
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        void handleConfirm();
+      }
+    },
+    [handleConfirm],
+  );
+
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription className="-mt-1">
+            {description}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <div>
+          <Input
+            ref={inputRef}
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Folder name"
+            className="mt-1"
+            aria-invalid={Boolean(validationError)}
+          />
+          {validationError && (
+            <p className="text-xs text-red-500 mt-1.5">{validationError}</p>
+          )}
+        </div>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={(e) => {
+              e.preventDefault();
+              void handleConfirm();
+            }}
+            disabled={!canConfirm}
+          >
+            {confirmLabel}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}

@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="AlderPad">
+  <defs>
+    <!-- Sunlit chartreuse-lime to spring-emerald upper leaf ribbon -->
+    <linearGradient id="v2-upper" gradientUnits="userSpaceOnUse" x1="170" y1="40" x2="360" y2="330">
+      <stop offset="0%" stop-color="#d8f948" />
+      <stop offset="45%" stop-color="#58e156" />
+      <stop offset="100%" stop-color="#19b869" />
+    </linearGradient>
+
+    <!-- Lush mid emerald ribbon -->
+    <linearGradient id="v2-mid" gradientUnits="userSpaceOnUse" x1="140" y1="120" x2="395" y2="380">
+      <stop offset="0%" stop-color="#6ee85a" />
+      <stop offset="50%" stop-color="#1ec268" />
+      <stop offset="100%" stop-color="#0e8460" />
+    </linearGradient>
+
+    <!-- Deep jewel ocean-pine teal lower-right fold -->
+    <linearGradient id="v2-deep" gradientUnits="userSpaceOnUse" x1="210" y1="260" x2="395" y2="415">
+      <stop offset="0%" stop-color="#169f78" />
+      <stop offset="55%" stop-color="#0d6e60" />
+      <stop offset="100%" stop-color="#084846" />
+    </linearGradient>
+
+    <!-- Radiant flowing golden-yellow stem & midrib -->
+    <linearGradient id="v2-gold" gradientUnits="userSpaceOnUse" x1="185" y1="480" x2="355" y2="78">
+      <stop offset="0%" stop-color="#f6b932" />
+      <stop offset="45%" stop-color="#ffe264" />
+      <stop offset="100%" stop-color="#e8fa70" />
+    </linearGradient>
+
+    <filter id="v2-shadow" x="-12%" y="-10%" width="128%" height="124%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#051c17" flood-opacity="0.28" />
+    </filter>
+  </defs>
+
+  <g filter="url(#v2-shadow)">
+    <!-- Main sweeping upper-left sunlit leaf silhouette -->
+    <path
+      d="M192 418
+         C136 376 112 310 120 248 L138 258
+         C134 216 150 176 178 150 L186 168
+         C204 128 242 96 278 88 L272 104
+         C306 78 334 54 348 34
+         C374 72 384 124 374 176 L392 158
+         C402 204 392 252 364 290
+         C324 342 246 372 192 418 Z"
+      fill="url(#v2-upper)"
+    />
+
+    <!-- Mid overlapping luminous emerald wave -->
+    <path
+      d="M192 418
+         C212 346 266 286 352 240
+         C378 226 392 192 392 158
+         C398 206 386 260 352 302
+         C312 350 242 378 192 418 Z"
+      fill="url(#v2-mid)"
+    />
+
+    <!-- Deep ocean-pine teal lower-right sweeping lobe -->
+    <path
+      d="M194 420
+         C224 358 292 318 378 272
+         C388 266 398 256 402 246
+         C402 292 382 342 346 370 L362 368
+         C328 408 264 414 214 418
+         C206 419 199 422 194 420 Z"
+      fill="url(#v2-deep)"
+    />
+
+    <!-- Translucent sunlit upper-left sheen highlight -->
+    <path
+      d="M138 258
+         C162 214 218 186 272 162
+         C310 144 338 112 348 56
+         C332 96 300 124 256 144
+         C198 170 156 206 138 258 Z"
+      fill="#f4ff9c"
+      fill-opacity="0.35"
+    />
+  </g>
+
+  <!-- Flowing golden-yellow stem & curved midrib -->
+  <path
+    d="M196 476
+       C180 436 178 384 202 332
+       C230 272 284 226 322 166
+       C336 144 344 114 348 84
+       C341 116 328 148 310 176
+       C272 234 224 282 204 342
+       C192 382 194 428 209 468
+       C212 476 200 484 196 476 Z"
+    fill="url(#v2-gold)"
+  />
+</svg>

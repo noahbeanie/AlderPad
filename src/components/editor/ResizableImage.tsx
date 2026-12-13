@@ -1,0 +1,238 @@
+import Image from "@tiptap/extension-image";
+import {
+  NodeViewWrapper,
+  ReactNodeViewRenderer,
+  type ReactNodeViewProps,
+} from "@tiptap/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { JSONContent } from "@tiptap/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { dirname, join } from "@tauri-apps/api/path";
+import { useOptionalNotes } from "../../context/NotesContext";
+import { XIcon } from "../icons";
+
+function isDirectImageUrl(src: string): boolean {
+  if (!src) return true;
+  return (
+    /^(https?:|data:|blob:|asset:|file:|tauri:)/i.test(src) ||
+    src.startsWith("/") ||
+    /^[a-zA-Z]:[\\/]/.test(src)
+  );
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function ResizableImageView({
+  node,
+  updateAttributes,
+  selected,
+}: ReactNodeViewProps) {
+  const { src, alt, title, width } = node.attrs;
+  const notesCtx = useOptionalNotes();
+  const notesFolder = notesCtx?.notesFolder ?? null;
+  const imgRef = useRef<HTMLImageElement>(null);
+  const [resizingWidth, setResizingWidth] = useState<number | null>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [resolvedSrc, setResolvedSrc] = useState<string>(() =>
+    isDirectImageUrl(src || "") ? src || "" : "",
+  );
+
+  useEffect(() => {
+    const rawSrc = typeof src === "string" ? src : "";
+    if (!rawSrc || isDirectImageUrl(rawSrc)) {
+      setResolvedSrc(rawSrc);
+      return;
+    }
+
+    let cancelled = false;
+    const resolveRelativePath = async () => {
+      try {
+        // In Preview Mode (outside NotesProvider), resolve relative paths against the previewed file's folder
+        let baseDir = notesFolder;
+        if (!baseDir) {
+          const params = new URLSearchParams(window.location.search);
+          const previewFile =
+            params.get("mode") === "preview" ? params.get("file") : null;
+          if (previewFile) {
+            baseDir = await dirname(previewFile);
+          } else {
+            baseDir = await invoke<string | null>("get_notes_folder");
+          }
+        }
+        if (!baseDir || cancelled) return;
+        const cleanRelative = rawSrc.replace(/^\.[\\/]/, "");
+        const absolutePath = await join(baseDir, cleanRelative);
+        if (!cancelled) {
+          setResolvedSrc(convertFileSrc(absolutePath));
+        }
+      } catch {
+        if (!cancelled) {
+          setResolvedSrc(rawSrc);
+        }
+      }
+    };
+
+    resolveRelativePath();
+    return () => {
+      cancelled = true;
+    };
+  }, [src, notesFolder]);
+
+  const handleResizeMouseDown = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const startX = e.clientX;
+      const startWidth =
+        imgRef.current?.getBoundingClientRect().width ??
+        (typeof width === "number" ? width : 480);
+
+      const handleMouseMove = (moveEvent: MouseEvent) => {
+        const delta = moveEvent.clientX - startX;
+        const nextWidth = Math.max(120, Math.round(startWidth + delta));
+        setResizingWidth(nextWidth);
+      };
+
+      const handleMouseUp = (upEvent: MouseEvent) => {
+        document.removeEventListener("mousemove", handleMouseMove);
+        document.removeEventListener("mouseup", handleMouseUp);
+        const delta = upEvent.clientX - startX;
+        const finalWidth = Math.max(120, Math.round(startWidth + delta));
+        setResizingWidth(null);
+        updateAttributes({ width: finalWidth });
+      };
+
+      document.addEventListener("mousemove", handleMouseMove);
+      document.addEventListener("mouseup", handleMouseUp);
+    },
+    [width, updateAttributes],
+  );
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setLightboxOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () => window.removeEventListener("keydown", onKey, { capture: true });
+  }, [lightboxOpen]);
+
+  const appliedWidth =
+    resizingWidth ?? (typeof width === "number" && width > 0 ? width : undefined);
+  const displaySrc = resolvedSrc || src;
+
+  return (
+    <NodeViewWrapper
+      as="div"
+      className={`alderpad-image-wrapper group ${selected ? "is-selected" : ""}`}
+      style={{ width: appliedWidth ? `${appliedWidth}px` : undefined }}
+    >
+      <img
+        ref={imgRef}
+        src={displaySrc}
+        alt={alt || ""}
+        title={title || undefined}
+        style={{ width: appliedWidth ? "100%" : undefined }}
+        onClick={() => setLightboxOpen(true)}
+        draggable={false}
+      />
+
+      {/* Subtle right-edge resize handle */}
+      <div
+        contentEditable={false}
+        onMouseDown={handleResizeMouseDown}
+        title="Drag to resize image"
+        className="opacity-0 group-hover:opacity-100 transition-opacity absolute top-1/2 -translate-y-1/2 right-1.5 w-1.5 h-10 rounded-full bg-text/60 hover:bg-accent cursor-ew-resize shadow-sm"
+      />
+
+      {/* Reset width pill when custom resized */}
+      {appliedWidth && (
+        <button
+          type="button"
+          contentEditable={false}
+          onClick={(e) => {
+            e.stopPropagation();
+            updateAttributes({ width: null });
+          }}
+          className="opacity-0 group-hover:opacity-100 transition-opacity absolute top-2 right-2 px-2 py-0.5 rounded bg-bg/90 border border-border text-2xs text-text-muted hover:text-text cursor-pointer shadow-sm"
+        >
+          {appliedWidth}px · Reset
+        </button>
+      )}
+
+      {/* Click-to-zoom lightbox */}
+      {lightboxOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-6 animate-fade-in cursor-zoom-out"
+            onClick={() => setLightboxOpen(false)}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(false)}
+              aria-label="Close image preview"
+              className="fixed top-4 right-4 p-2 rounded-full bg-bg/90 text-text hover:bg-bg border border-border shadow-lg cursor-pointer"
+            >
+              <XIcon className="w-5 h-5 stroke-[1.7]" />
+            </button>
+            <img
+              src={displaySrc}
+              alt={alt || ""}
+              className="max-w-[92vw] max-h-[90vh] object-contain rounded-lg shadow-2xl cursor-default"
+              onClick={(e) => e.stopPropagation()}
+            />
+          </div>,
+          document.body,
+        )}
+    </NodeViewWrapper>
+  );
+}
+
+export const ResizableImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      width: {
+        default: null,
+        parseHTML: (el) => {
+          const w = el.getAttribute("width");
+          return w ? Number(w) || null : null;
+        },
+        renderHTML: (attrs) => (attrs.width ? { width: attrs.width } : {}),
+      },
+    };
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(ResizableImageView);
+  },
+
+  renderMarkdown(node: JSONContent) {
+    const src = String(node.attrs?.src || "");
+    const alt = String(node.attrs?.alt || "");
+    const title = node.attrs?.title ? String(node.attrs.title) : "";
+    const width = node.attrs?.width;
+    if (width) {
+      const titleAttr = title ? ` title="${escapeHtmlAttr(title)}"` : "";
+      return `<img src="${escapeHtmlAttr(src)}" alt="${escapeHtmlAttr(alt)}"${titleAttr} width="${width}" />`;
+    }
+    const formattedSrc = /[\s()]/.test(src) ? `<${src}>` : src;
+    const escapedAlt = alt.replace(/([[\]])/g, "\\$1");
+    if (title) {
+      const escapedTitle = title.replace(/"/g, '\\"');
+      return `![${escapedAlt}](${formattedSrc} "${escapedTitle}")`;
+    }
+    return `![${escapedAlt}](${formattedSrc})`;
+  },
+});
