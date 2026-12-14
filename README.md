@@ -10,6 +10,18 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/noahbeanie/AlderPad/releases/latest">
+    <img src="https://img.shields.io/github/v/release/noahbeanie/AlderPad?style=flat&color=3d6347" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/noahbeanie/AlderPad/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/noahbeanie/AlderPad/ci.yml?style=flat&label=CI" alt="CI Status" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/license-MIT-525252?style=flat" alt="MIT License" />
+  </a>
+</p>
+
+<p align="center">
   <a href="https://github.com/noahbeanie/AlderPad/releases/latest"><strong>Download Latest Release</strong></a>
   &nbsp;·&nbsp;
   macOS · Windows · Linux
@@ -37,10 +49,12 @@ Grab the installer for your OS from the **[Releases page](https://github.com/noa
   *If SmartScreen prompts on first run, click **More info → Run anyway**.*
 - **Linux** — Download the `.AppImage` (make executable and run on any distro) or the `.deb` package for Ubuntu/Debian (`sudo apt install ./AlderPad_*.deb`).
 
+Once installed, AlderPad quietly checks for new versions and supports 1-click **Update & Restart** right from the sidebar or **Settings → About**.
+
 ### What's inside
 
 - **Fast, tiny footprint.** Tauri v2 + Rust backend with an in-memory full-text search index and a ~9 MB standalone binary.
-- **Rich editor.** Clean formatting with `/` slash commands (headings, checklists, callouts, toggles, tables, code blocks, highlights, timestamps), floating selection toolbar, pasted images, and an optional raw Markdown view.
+- **Rich editor.** Clean formatting with `/` slash commands (headings, draggable auto-sorting checklists, callouts, toggles, tables, code blocks, highlights, timestamps), floating selection toolbar, pasted images, and an optional raw Markdown view.
 - **Simple organization.** Pinned notes at the top, drag-to-reorder folders and notes, daily notes (`Today`), reusable templates you edit right inside the app, and automatic `[[wikilink]]` updates when notes move or rename.
 - **Built for daily use.** Centered full-text search with highlighted snippets, customizable cross-platform shortcuts (`⌘` on macOS, `Ctrl` on Linux and Windows), soft-delete `.trash/` recovery, multi-window note view, and PDF / HTML / Markdown export.
 
@@ -91,6 +105,10 @@ cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
 </details>
+
+### Changelog & Contributing
+
+See [CHANGELOG.md](CHANGELOG.md) for release history and [CONTRIBUTING.md](CONTRIBUTING.md) if you'd like to report a bug or submit a pull request.
 
 ### License
 

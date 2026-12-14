@@ -3,7 +3,7 @@ name = "alderpad"
 version = "0.1.3"
 description = "A fast, lightweight desktop notes app"
 license = "MIT"
-repository = "https://github.com/noahbeanie/alderpad"
+repository = "https://github.com/noahbeanie/AlderPad"
 edition = "2021"
 
 [lib]
