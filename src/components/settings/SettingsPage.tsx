@@ -14,6 +14,7 @@ import { AboutSettingsSection } from "./AboutSettingsSection";
 import { ToolsSettingsSection } from "./ToolsSettingsSection";
 import { isMac } from "../../lib/platform";
 import { useShortcuts } from "../../context/ThemeContext";
+import { useUpdates } from "../../context/UpdateContext";
 import { cn } from "../../lib/utils";
 
 export type SettingsTab = "general" | "tools" | "editor" | "shortcuts" | "about";
@@ -47,6 +48,7 @@ export function SettingsPage({
     initialTab ?? "general",
   );
   const { getShortcutLabel } = useShortcuts();
+  const { hasAvailableUpdate } = useUpdates();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -131,7 +133,13 @@ export function SettingsPage({
                     isActive ? "text-accent" : "text-text-muted",
                   )}
                 />
-                <span>{tab.label}</span>
+                <span className="flex-1">{tab.label}</span>
+                {tab.id === "about" && hasAvailableUpdate && (
+                  <span
+                    className="w-2 h-2 rounded-full bg-accent shrink-0"
+                    aria-label="Update available"
+                  />
+                )}
               </button>
             );
           })}

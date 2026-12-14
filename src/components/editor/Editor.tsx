@@ -16,7 +16,7 @@ import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Link from "@tiptap/extension-link";
 import TaskList from "@tiptap/extension-task-list";
-import TaskItem from "@tiptap/extension-task-item";
+import { SortableTaskItem } from "./SortableTaskItem";
 import { Table, TableKit } from "@tiptap/extension-table";
 import { Markdown } from "@tiptap/markdown";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
@@ -823,7 +823,7 @@ export function Editor({
       Callout,
       ToggleBlock,
       TaskList,
-      TaskItem.configure({
+      SortableTaskItem.configure({
         nested: true,
       }),
       Table.extend({
@@ -1290,8 +1290,15 @@ export function Editor({
             const createLinkedNote = () => {
               const currentId = currentNoteIdRef.current;
               const lastSlash = currentId?.lastIndexOf("/") ?? -1;
-              const folder =
+              const parentFolder =
                 lastSlash > 0 ? currentId!.substring(0, lastSlash) : undefined;
+              // Never nest regular linked notes inside the Daily folder
+              const folder =
+                parentFolder &&
+                parentFolder.toLowerCase() !== "daily" &&
+                !parentFolder.toLowerCase().startsWith("daily/")
+                  ? parentFolder
+                  : undefined;
               void notesCtxRef.current?.createNoteWithContent(
                 `# ${noteTitle}\n\n`,
                 folder,

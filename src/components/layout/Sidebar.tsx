@@ -32,6 +32,7 @@ import {
 } from "../icons";
 import { isWindows } from "../../lib/platform";
 import { useShortcuts } from "../../context/ThemeContext";
+import { useUpdates } from "../../context/UpdateContext";
 import * as notesService from "../../services/notes";
 import { FolderNameDialog } from "../notes/FolderNameDialog";
 import {
@@ -460,6 +461,7 @@ export function Sidebar({
   );
 
   const { getShortcutLabel } = useShortcuts();
+  const { hasAvailableUpdate, updateInfo } = useUpdates();
   const sidebarToggleShortcut = getShortcutLabel("toggleSidebar");
   const newNoteShortcut = getShortcutLabel("newNote");
   const dailyNoteShortcut = getShortcutLabel("todayNote");
@@ -556,14 +558,27 @@ export function Sidebar({
 
         {/* Bottom settings button aligned with expanded footer */}
         <div className="shrink-0 w-full border-t border-border/70 py-2 flex justify-center">
-          <Tooltip content={`Settings (${settingsShortcut})`} side="right">
+          <Tooltip
+            content={
+              hasAvailableUpdate && updateInfo
+                ? `Settings — Update v${updateInfo.version} available (${settingsShortcut})`
+                : `Settings (${settingsShortcut})`
+            }
+            side="right"
+          >
             <button
               type="button"
               onClick={onOpenSettings}
               aria-label={`Settings (${settingsShortcut})`}
-              className="w-8 h-8 rounded-md flex items-center justify-center text-text-muted hover:text-text hover:bg-bg-muted transition-colors cursor-pointer"
+              className="relative w-8 h-8 rounded-md flex items-center justify-center text-text-muted hover:text-text hover:bg-bg-muted transition-colors cursor-pointer"
             >
               <SettingsIcon className="w-4.25 h-4.25 stroke-[1.5]" />
+              {hasAvailableUpdate && (
+                <span
+                  className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-accent ring-2 ring-bg-secondary"
+                  aria-hidden="true"
+                />
+              )}
             </button>
           </Tooltip>
         </div>

@@ -39,7 +39,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "createUpdaterArtifacts": false,
+    "createUpdaterArtifacts": true,
     "fileAssociations": [
       {
         "ext": ["md", "markdown"],
@@ -60,6 +60,17 @@
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNBNjg2NjdDN0MxRTNBRTIKUldUaU9oNThmR1pvT3N4VW9JbTVMMzB6MlFTOHA4WkZ6N3lwYTdRay9JNUZWSndDNTVNelU3T2sK",
+      "endpoints": [
+        "https://github.com/noahbeanie/AlderPad/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

@@ -20,6 +20,10 @@ import {
   findShortcutConflict,
   resolveShortcut,
 } from "../shortcuts";
+import {
+  computeCheckedMoveTargetIndex,
+  computeTaskReorderTransaction,
+} from "../../components/editor/SortableTaskItem";
 
 describe("cleanTitle", () => {
   it("strips markdown syntax and invisible whitespace", () => {
@@ -174,5 +178,37 @@ describe("formatCompactAge", () => {
     expect(formatCompactAge(nowSec - 6 * 86400, nowMs)).toBe("6d");
     expect(formatCompactAge(nowSec - 65 * 86400, nowMs)).toBe("2mo");
     expect(formatCompactAge(nowSec - 400 * 86400, nowMs)).toBe("1y");
+  });
+});
+
+describe("sortable task list logic", () => {
+  it("moves checked items to the bottom and restores unchecked items above checked ones", () => {
+    // Checking index 0 in [false, false, false] -> move to index 3 (bottom)
+    expect(computeCheckedMoveTargetIndex([false, false, false], 0, true)).toBe(3);
+    // Checking the last item is already at the bottom -> no-op
+    expect(computeCheckedMoveTargetIndex([false, false, false], 2, true)).toBeNull();
+    // Unchecking last item in [false, true, true] -> move before first checked (index 1)
+    expect(computeCheckedMoveTargetIndex([false, true, true], 2, false)).toBe(1);
+    // Unchecking the first checked item [false, true, true] -> already before remaining checked -> no-op
+    expect(computeCheckedMoveTargetIndex([false, true, true], 1, false)).toBeNull();
+  });
+
+  it("computes exact ProseMirror reorder offsets when dragging up or down", () => {
+    // 3 siblings of size 10 starting at 10, 20, 30 (listEnd = 40)
+    // Move index 0 to bottom (insertBeforeIndex = 3)
+    expect(computeTaskReorderTransaction([10, 20, 30], 40, 0, 10, 3)).toEqual({
+      from: 10,
+      to: 20,
+      insertPos: 30,
+    });
+    // Move index 2 to top (insertBeforeIndex = 0)
+    expect(computeTaskReorderTransaction([10, 20, 30], 40, 2, 10, 0)).toEqual({
+      from: 30,
+      to: 40,
+      insertPos: 10,
+    });
+    // Dropping in place (sourceIndex or sourceIndex + 1) -> no-op
+    expect(computeTaskReorderTransaction([10, 20, 30], 40, 1, 10, 1)).toBeNull();
+    expect(computeTaskReorderTransaction([10, 20, 30], 40, 1, 10, 2)).toBeNull();
   });
 });

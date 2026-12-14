@@ -316,15 +316,9 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
   const createNote = useCallback(async () => {
     try {
-      // Derive target folder from the selected note's parent path
-      let targetFolder: string | undefined;
-      if (selectedNoteIdRef.current) {
-        const lastSlash = selectedNoteIdRef.current.lastIndexOf("/");
-        if (lastSlash > 0) {
-          targetFolder = selectedNoteIdRef.current.substring(0, lastSlash);
-        }
-      }
-      const note = await notesService.createNote(targetFolder);
+      // New notes from global actions are always created uncategorized at root;
+      // folder-specific creation uses createNoteInFolder, and Daily notes use openDailyNote.
+      const note = await notesService.createNote(undefined);
       selectRequestIdRef.current += 1;
       pendingNewNoteIdRef.current = note.id;
       // Mark as recently saved to ignore file-change events from our own creation
@@ -345,13 +339,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const createNoteWithContent = useCallback(
     async (content: string, explicitFolder?: string) => {
       try {
-        let targetFolder = explicitFolder;
-        if (targetFolder === undefined && selectedNoteIdRef.current) {
-          const lastSlash = selectedNoteIdRef.current.lastIndexOf("/");
-          if (lastSlash > 0) {
-            targetFolder = selectedNoteIdRef.current.substring(0, lastSlash);
-          }
-        }
+        // Only place into a folder when explicitly requested; default to root (uncategorized)
+        const targetFolder = explicitFolder || undefined;
         const blank = await notesService.createNote(targetFolder);
         markRecentlySaved(blank.id);
         const saved = await notesService.saveNote(blank.id, content);

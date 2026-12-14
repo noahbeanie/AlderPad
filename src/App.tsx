@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } fro
 import { toast } from "sonner";
 import { NotesProvider, useNotes } from "./context/NotesContext";
 import { ThemeProvider, useTheme, useShortcuts } from "./context/ThemeContext";
+import { UpdateProvider } from "./context/UpdateContext";
 import { listen } from "@tauri-apps/api/event";
 import { TooltipProvider, Toaster, ErrorBoundary } from "./components/ui";
 import { Sidebar } from "./components/layout/Sidebar";
@@ -698,9 +699,11 @@ function App() {
         <WindowCloseShortcut />
         <Toaster />
         <TooltipProvider>
-          <NotesProvider>
-            <AppContent />
-          </NotesProvider>
+          <UpdateProvider>
+            <NotesProvider>
+              <AppContent />
+            </NotesProvider>
+          </UpdateProvider>
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>

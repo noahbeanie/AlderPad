@@ -3,7 +3,14 @@ import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import { Button } from "../ui";
-import { ExternalLinkIcon, GithubIcon } from "../icons";
+import {
+  DownloadIcon,
+  ExternalLinkIcon,
+  GithubIcon,
+  RefreshCwIcon,
+  SpinnerIcon,
+} from "../icons";
+import { useUpdates } from "../../context/UpdateContext";
 import {
   SettingsHeader,
   SettingsSection,
@@ -12,6 +19,16 @@ import {
 
 export function AboutSettingsSection() {
   const [appVersion, setAppVersion] = useState<string>("");
+  const {
+    status,
+    updateInfo,
+    progress,
+    error,
+    fallbackDownloadOnly,
+    checkForUpdates,
+    installUpdate,
+    openReleasePage,
+  } = useUpdates();
 
   useEffect(() => {
     getVersion()
@@ -27,6 +44,11 @@ export function AboutSettingsSection() {
       toast.error(err instanceof Error ? err.message : "Failed to open URL");
     }
   };
+
+  const isBusy =
+    status === "checking" ||
+    status === "downloading" ||
+    status === "installing";
 
   return (
     <div className="space-y-7">
@@ -51,15 +73,15 @@ export function AboutSettingsSection() {
               </span>
             </div>
             <p className="text-sm text-text-muted mt-1.5 leading-relaxed">
-              A fast, native desktop notebook built in Rust. Every note is
-              stored as a plain <code className="font-mono text-xs">.md</code>{" "}
-              file in your chosen folder, readable and portable with any text
-              editor.
+              A fast, lightweight desktop notes app built with Tauri and Rust.
+              Every note is saved as a standard{" "}
+              <code className="font-mono text-xs">.md</code> file inside your
+              chosen folder.
             </p>
             <div className="flex items-center gap-2 mt-4">
               <Button
                 onClick={() =>
-                  handleOpenUrl("https://github.com/noahbeanie/alderpad")
+                  handleOpenUrl("https://github.com/noahbeanie/AlderPad")
                 }
                 variant="outline"
                 size="sm"
@@ -71,7 +93,7 @@ export function AboutSettingsSection() {
               <Button
                 onClick={() =>
                   handleOpenUrl(
-                    "https://github.com/noahbeanie/alderpad/issues",
+                    "https://github.com/noahbeanie/AlderPad/issues",
                   )
                 }
                 variant="ghost"
@@ -85,6 +107,128 @@ export function AboutSettingsSection() {
           </div>
         </div>
       </SettingsCard>
+
+      {/* Updates */}
+      <SettingsSection title="Updates">
+        <SettingsCard>
+          <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium text-text">
+                  {status === "available" && updateInfo
+                    ? `AlderPad v${updateInfo.version} is available`
+                    : status === "downloading" && updateInfo
+                      ? `Downloading v${updateInfo.version}…`
+                      : status === "installing"
+                        ? "Installing update…"
+                        : status === "checking"
+                          ? "Checking for updates…"
+                          : status === "up-to-date"
+                            ? "You're up to date"
+                            : status === "error"
+                              ? "Update check failed"
+                              : "Automatic updates"}
+                </span>
+                {status === "available" && updateInfo && (
+                  <span className="text-[11px] font-medium px-1.5 py-0.25 rounded-full bg-accent/12 text-accent">
+                    New
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-text-muted mt-0.5">
+                {status === "available" && fallbackDownloadOnly
+                  ? "This install format can't self-update automatically — download the latest installer from GitHub."
+                  : status === "available" && updateInfo
+                    ? `Current version v${updateInfo.currentVersion}. Updates install in place and relaunch AlderPad.`
+                    : status === "downloading" && progress !== null
+                      ? `${progress}% downloaded`
+                      : status === "error" && error
+                        ? error
+                        : "Checks GitHub Releases automatically in the background."}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {status === "available" && updateInfo ? (
+                fallbackDownloadOnly ? (
+                  <Button
+                    onClick={() => void openReleasePage()}
+                    variant="primary"
+                    size="sm"
+                    className="gap-1.5"
+                  >
+                    <DownloadIcon className="w-3.5 h-3.5 stroke-[1.7]" />
+                    Download v{updateInfo.version}
+                  </Button>
+                ) : (
+                  <Button
+                    onClick={() => void installUpdate()}
+                    variant="primary"
+                    size="sm"
+                    className="gap-1.5"
+                  >
+                    <DownloadIcon className="w-3.5 h-3.5 stroke-[1.7]" />
+                    Update &amp; Restart
+                  </Button>
+                )
+              ) : (
+                <Button
+                  onClick={() => void checkForUpdates({ silent: false })}
+                  disabled={isBusy}
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 bg-bg"
+                >
+                  {isBusy ? (
+                    <SpinnerIcon className="w-3.5 h-3.5 stroke-[1.7] animate-spin" />
+                  ) : (
+                    <RefreshCwIcon className="w-3.5 h-3.5 stroke-[1.7]" />
+                  )}
+                  {status === "checking"
+                    ? "Checking…"
+                    : status === "downloading"
+                      ? "Downloading…"
+                      : status === "installing"
+                        ? "Installing…"
+                        : "Check for Updates"}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {(status === "downloading" || status === "installing") && (
+            <div className="px-4 py-3">
+              <div className="h-1.5 w-full rounded-full bg-bg-muted overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-accent transition-[width] duration-150"
+                  style={{
+                    width:
+                      status === "installing"
+                        ? "100%"
+                        : progress !== null
+                          ? `${Math.max(4, progress)}%`
+                          : "35%",
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {updateInfo?.body &&
+            (status === "available" ||
+              status === "downloading" ||
+              status === "installing") && (
+              <div className="px-4 py-3 space-y-1.5">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-text-muted/80">
+                  Release Notes
+                </div>
+                <p className="text-xs text-text-muted whitespace-pre-wrap leading-relaxed max-h-36 overflow-y-auto">
+                  {updateInfo.body}
+                </p>
+              </div>
+            )}
+        </SettingsCard>
+      </SettingsSection>
 
       <SettingsSection title="Details">
         <SettingsCard>

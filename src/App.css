@@ -726,11 +726,96 @@ ul[data-type="taskList"] {
 }
 
 ul[data-type="taskList"] li {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 0.4rem;
   margin: 0;
   padding: 0;
+}
+
+/* Left-side drag handle for reordering task items */
+ul[data-type="taskList"] li > .task-drag-handle {
+  position: absolute;
+  left: -1.35rem;
+  top: 0.125em;
+  width: 1.2rem;
+  height: 1.6em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-muted);
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+ul[data-type="taskList"] li:hover > .task-drag-handle,
+ul[data-type="taskList"] li.is-task-dragging > .task-drag-handle {
+  opacity: 0.65;
+}
+
+ul[data-type="taskList"] li > .task-drag-handle:hover {
+  opacity: 1;
+  color: var(--color-text);
+  background-color: var(--color-bg-muted);
+}
+
+ul[data-type="taskList"] li > .task-drag-handle:active {
+  cursor: grabbing;
+}
+
+ul[data-type="taskList"] li.is-task-dragging {
+  opacity: 0.4;
+}
+
+.task-drop-indicator {
+  position: fixed;
+  height: 2px;
+  background-color: var(--color-accent);
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0;
+  transition: opacity 0.08s ease;
+}
+
+.task-drop-indicator::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--color-accent);
+}
+
+.task-drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 61;
+  max-width: 280px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 ul[data-type="taskList"] li > label {
@@ -802,6 +887,8 @@ ul[data-type="taskList"] > li {
 
 /* Space around nested task lists */
 ul[data-type="taskList"] ul[data-type="taskList"] {
+  padding-left: 1.5rem !important;
+  padding-inline-start: 1.5rem !important;
   margin-top: 0.2em; /* Space between parent text and first child */
   margin-bottom: 0em; /* Small space after last child */
 }
@@ -1210,6 +1297,12 @@ table.not-prose th {
   }
 
   /* Preserve AlderPad highlights, callouts, toggles, and checklists in Print / PDF */
+  .task-drag-handle,
+  .task-drop-indicator,
+  .task-drag-ghost {
+    display: none !important;
+  }
+
   .ProseMirror mark,
   .ProseMirror mark.alderpad-highlight,
   .ProseMirror .alderpad-callout,
