@@ -65,7 +65,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNBNjg2NjdDN0MxRTNBRTIKUldUaU9oNThmR1pvT3N4VW9JbTVMMzB6MlFTOHA4WkZ6N3lwYTdRay9JNUZWSndDNTVNelU3T2sK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENCODk0QTVCQ0IxQTM3NkYKUldSdk54ckxXMHFKeXcxUzFnbVJ3TEFyalF6cmZkUEZSMEppbE1jSDhJK1d0SElkSjkrU3N4bDkK",
       "endpoints": [
         "https://github.com/noahbeanie/AlderPad/releases/latest/download/latest.json"
       ],
