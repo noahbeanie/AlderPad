@@ -77,6 +77,18 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 
   const pendingUpdateRef = useRef<Update | null>(null);
   const busyRef = useRef(false);
+  const selfUpdateSupportedRef = useRef<boolean>(true);
+
+  useEffect(() => {
+    invoke<boolean>("can_self_update")
+      .then((supported) => {
+        selfUpdateSupportedRef.current = supported;
+        if (!supported) {
+          setFallbackDownloadOnly(true);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const dismissUpdateBanner = useCallback(() => {
     if (!updateInfo) return;
@@ -185,7 +197,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
         if (update) {
           releasePendingUpdate();
           pendingUpdateRef.current = update;
-          setFallbackDownloadOnly(false);
+          setFallbackDownloadOnly(!selfUpdateSupportedRef.current);
           setUpdateInfo({
             version: update.version,
             currentVersion: update.currentVersion,

@@ -2,6 +2,12 @@
 
 All notable changes to AlderPad are documented in this file.
 
+## [0.1.4] - 2026-12-14
+
+- **Linux AppImage fix on Arch / CachyOS / Fedora / Wayland:** Automatically disables WebKitGTK's DMA-BUF renderer and preloads the host's `libwayland-client.so.0` inside AppImage builds to prevent `EGL_BAD_PARAMETER` crashes on newer Mesa/Wayland systems.
+- **Safer Linux source-build updates:** Locally compiled Linux binaries now fall back cleanly to the GitHub Releases download button instead of overwriting a native binary with an AppImage.
+- **Updated screenshots & social preview:** Refreshed Light and Dark Mode showcase imagery across the README and repository preview.
+
 ## [0.1.3] - 2026-12-14
 
 - **Quick sidebar update badge:** Added a subtle, directly clickable **Update available** pill right above **Settings** at the bottom of the sidebar (and in the collapsed icon rail) with inline download progress and hover-to-dismiss.

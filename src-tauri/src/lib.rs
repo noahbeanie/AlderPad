@@ -3788,6 +3788,7 @@ pub fn run() {
             permanently_delete_trashed_note,
             empty_trash,
             open_or_create_daily_note,
+            can_self_update,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -4452,6 +4453,31 @@ async fn open_templates_folder(state: State<'_, AppState>) -> Result<(), String>
         .map_err(|e| format!("Failed to create templates folder: {}", e))?;
 
     open_in_file_manager(templates_dir.to_string_lossy().into_owned()).await
+}
+
+#[tauri::command]
+fn can_self_update() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        // Only self-update on Linux when running from an actual packaged install
+        // (AppImage, .deb, or .rpm). Prevents locally-compiled source binaries like
+        // ~/.local/bin/alderpad from being overwritten with an Ubuntu AppImage.
+        if std::env::var_os("APPIMAGE").is_some() {
+            return true;
+        }
+        matches!(
+            tauri::utils::platform::bundle_type(),
+            Some(
+                tauri::utils::config::BundleType::AppImage
+                    | tauri::utils::config::BundleType::Deb
+                    | tauri::utils::config::BundleType::Rpm
+            )
+        )
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        true
+    }
 }
 
 #[tauri::command]
