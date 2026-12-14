@@ -191,6 +191,16 @@ describe("sortable task list logic", () => {
     expect(computeCheckedMoveTargetIndex([false, true, true], 2, false)).toBe(1);
     // Unchecking the first checked item [false, true, true] -> already before remaining checked -> no-op
     expect(computeCheckedMoveTargetIndex([false, true, true], 1, false)).toBeNull();
+    // Newly typed unchecked item at bottom below checked items -> promote above first checked
+    expect(
+      computeCheckedMoveTargetIndex([false, true, true, false], 3, false),
+    ).toBe(1);
+    // All previous items checked -> promote newly typed item to top (index 0)
+    expect(computeCheckedMoveTargetIndex([true, true, false], 2, false)).toBe(0);
+    // Newly typed unchecked item already above checked items -> no-op
+    expect(
+      computeCheckedMoveTargetIndex([false, false, true, true], 1, false),
+    ).toBeNull();
   });
 
   it("computes exact ProseMirror reorder offsets when dragging up or down", () => {

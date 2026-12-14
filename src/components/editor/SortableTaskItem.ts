@@ -1,12 +1,19 @@
 import TaskItem from "@tiptap/extension-task-item";
+import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+
+const TASK_AUTOSORT_META = "alderpad:taskAutoSort";
+const taskAutoPromotePluginKey = new PluginKey<number | null>(
+  "alderpadTaskAutoPromote",
+);
 
 /**
  * Compute the target child index (in the original sibling list before deletion)
- * when toggling a task item's checked state:
+ * when toggling a task item's checked state or promoting an unchecked item:
  * - Checking an item moves it to the very bottom of its task list (`childCount`).
- * - Unchecking an item moves it just before the first remaining checked sibling
- *   so unchecked items stay grouped above completed ones (returns `null` if no
- *   reordering is needed).
+ * - Unchecking / promoting an unchecked item moves it just before the first
+ *   remaining checked sibling so unchecked items stay grouped above completed
+ *   ones (returns `null` if no reordering is needed).
  */
 export function computeCheckedMoveTargetIndex(
   checkedStates: boolean[],
@@ -22,7 +29,7 @@ export function computeCheckedMoveTargetIndex(
     return count;
   }
 
-  // Unchecking: place just before the first checked sibling (ignoring sourceIndex)
+  // Unchecking / promoting: place just before the first checked sibling (ignoring sourceIndex)
   let firstCheckedIndex = -1;
   for (let i = 0; i < count; i++) {
     if (i === sourceIndex) continue;
@@ -33,7 +40,7 @@ export function computeCheckedMoveTargetIndex(
   }
 
   if (firstCheckedIndex === -1) return null;
-  // Already immediately before the first checked item (or earlier)
+  // Already before the first checked item
   if (sourceIndex < firstCheckedIndex) return null;
   return firstCheckedIndex;
 }
@@ -74,6 +81,98 @@ export function computeTaskReorderTransaction(
   return { from, to, insertPos };
 }
 
+function getEnclosingTaskItem(
+  doc: ProseMirrorNode,
+  pos: number,
+): {
+  itemDepth: number;
+  itemPos: number;
+  itemNode: ProseMirrorNode;
+  listDepth: number;
+  listNode: ProseMirrorNode;
+  sourceIndex: number;
+  childPositions: number[];
+  checkedStates: boolean[];
+  listEnd: number;
+} | null {
+  const $pos = doc.resolve(pos);
+  for (let d = $pos.depth; d > 0; d--) {
+    const node = $pos.node(d);
+    if (node.type.name === "taskItem") {
+      const listDepth = d - 1;
+      const listNode = $pos.node(listDepth);
+      if (listNode.type.name !== "taskList") return null;
+
+      const itemPos = $pos.before(d);
+      const sourceIndex = $pos.index(listDepth);
+      const childPositions: number[] = [];
+      const checkedStates: boolean[] = [];
+      let offset = $pos.start(listDepth);
+      for (let i = 0; i < listNode.childCount; i++) {
+        const child = listNode.child(i);
+        childPositions.push(offset);
+        checkedStates.push(Boolean(child.attrs.checked));
+        offset += child.nodeSize;
+      }
+
+      return {
+        itemDepth: d,
+        itemPos,
+        itemNode: node,
+        listDepth,
+        listNode,
+        sourceIndex,
+        childPositions,
+        checkedStates,
+        listEnd: offset,
+      };
+    }
+  }
+  return null;
+}
+
+function getPromotePlanForPos(doc: ProseMirrorNode, itemPos: number) {
+  if (itemPos < 0 || itemPos >= doc.content.size) return null;
+  const itemNode = doc.nodeAt(itemPos);
+  if (!itemNode || itemNode.type.name !== "taskItem") return null;
+  if (itemNode.attrs.checked) return null;
+  if (itemNode.textContent.trim().length === 0) return null;
+
+  const $pos = doc.resolve(itemPos);
+  const parent = $pos.parent;
+  if (parent.type.name !== "taskList" || parent.childCount <= 1) return null;
+
+  const sourceIndex = $pos.index($pos.depth);
+  const checkedStates: boolean[] = [];
+  const childPositions: number[] = [];
+  let offset = $pos.start($pos.depth);
+  for (let i = 0; i < parent.childCount; i++) {
+    const child = parent.child(i);
+    checkedStates.push(Boolean(child.attrs.checked));
+    childPositions.push(offset);
+    offset += child.nodeSize;
+  }
+  const listEnd = offset;
+
+  const targetIndex = computeCheckedMoveTargetIndex(
+    checkedStates,
+    sourceIndex,
+    false,
+  );
+  if (targetIndex === null) return null;
+
+  const plan = computeTaskReorderTransaction(
+    childPositions,
+    listEnd,
+    sourceIndex,
+    itemNode.nodeSize,
+    targetIndex,
+  );
+  if (!plan) return null;
+
+  return { itemNode, plan };
+}
+
 function createGripSvg(): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
@@ -102,6 +201,189 @@ function createGripSvg(): SVGSVGElement {
 }
 
 export const SortableTaskItem = TaskItem.extend({
+  addKeyboardShortcuts() {
+    const parentShortcuts = this.parent?.() ?? {};
+    return {
+      ...parentShortcuts,
+      Enter: (props) => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+
+        // Only intercept collapsed cursor inside a non-empty unchecked taskItem
+        // that sits below at least one checked sibling in its taskList.
+        if (selection.empty) {
+          const info = getEnclosingTaskItem(state.doc, selection.from);
+          if (
+            info &&
+            !info.itemNode.attrs.checked &&
+            info.itemNode.textContent.trim().length > 0
+          ) {
+            const targetIndex = computeCheckedMoveTargetIndex(
+              info.checkedStates,
+              info.sourceIndex,
+              false,
+            );
+            const $from = selection.$from;
+            const isDirectFirstParagraph =
+              $from.depth === info.itemDepth + 1 &&
+              $from.parent.type.name === "paragraph" &&
+              $from.index(info.itemDepth) === 0;
+
+            if (targetIndex !== null && isDirectFirstParagraph) {
+              const para = $from.parent;
+              const offsetInPara = $from.parentOffset;
+              const insertPos = info.childPositions[targetIndex];
+              const from = info.itemPos;
+              const to = from + info.itemNode.nodeSize;
+
+              // Collect any extra children (e.g. nested sublist) after the first paragraph
+              const extraChildren: ProseMirrorNode[] = [];
+              for (let i = 1; i < info.itemNode.childCount; i++) {
+                extraChildren.push(info.itemNode.child(i));
+              }
+
+              const beforePara = para.type.create(
+                para.attrs,
+                para.content.cut(0, offsetInPara),
+              );
+              const afterPara = para.type.create(
+                para.attrs,
+                para.content.cut(offsetInPara),
+              );
+
+              const completedItem = info.itemNode.type.create(
+                { ...info.itemNode.attrs, checked: false },
+                offsetInPara === para.content.size
+                  ? [beforePara, ...extraChildren]
+                  : [beforePara],
+              );
+              const nextItem = info.itemNode.type.create(
+                { ...info.itemNode.attrs, checked: false },
+                offsetInPara === para.content.size
+                  ? [afterPara]
+                  : [afterPara, ...extraChildren],
+              );
+
+              const tr = state.tr;
+              tr.delete(from, to);
+              // targetIndex < sourceIndex so insertPos is strictly < from (unchanged after delete)
+              tr.insert(insertPos, [completedItem, nextItem]);
+              const nextCursorPos = insertPos + completedItem.nodeSize + 2;
+              tr.setSelection(
+                TextSelection.near(tr.doc.resolve(nextCursorPos)),
+              );
+              tr.setMeta(TASK_AUTOSORT_META, true);
+              view.dispatch(tr.scrollIntoView());
+              return true;
+            }
+          }
+        }
+
+        return parentShortcuts.Enter ? parentShortcuts.Enter(props) : false;
+      },
+    };
+  },
+
+  addProseMirrorPlugins() {
+    const parentPlugins = this.parent?.() ?? [];
+    return [
+      ...parentPlugins,
+      new Plugin<number | null>({
+        key: taskAutoPromotePluginKey,
+        state: {
+          init: () => null,
+          apply(tr, prevPending, _oldState, newState) {
+            if (tr.getMeta(TASK_AUTOSORT_META) || tr.getMeta("history$")) {
+              return null;
+            }
+
+            let nextPending = prevPending;
+            if (nextPending !== null && tr.docChanged) {
+              const mapped = tr.mapping.mapResult(nextPending);
+              nextPending = mapped.deleted ? null : mapped.pos;
+            }
+
+            if (tr.docChanged) {
+              const info = getEnclosingTaskItem(
+                newState.doc,
+                newState.selection.from,
+              );
+              if (info && !info.itemNode.attrs.checked) {
+                const target = computeCheckedMoveTargetIndex(
+                  info.checkedStates,
+                  info.sourceIndex,
+                  false,
+                );
+                if (target !== null) {
+                  return info.itemPos;
+                }
+              }
+            }
+
+            return nextPending;
+          },
+        },
+
+        appendTransaction(transactions, _oldState, newState) {
+          if (
+            transactions.some(
+              (t) => t.getMeta(TASK_AUTOSORT_META) || t.getMeta("history$"),
+            )
+          ) {
+            return null;
+          }
+
+          const pendingPos = taskAutoPromotePluginKey.getState(newState);
+          if (pendingPos === null || pendingPos === undefined) return null;
+
+          const pendingNode = newState.doc.nodeAt(pendingPos);
+          if (!pendingNode || pendingNode.type.name !== "taskItem") {
+            return null;
+          }
+
+          // Wait while the user's cursor is still inside this task item
+          const selFrom = newState.selection.from;
+          const selTo = newState.selection.to;
+          const itemEnd = pendingPos + pendingNode.nodeSize;
+          if (selFrom >= pendingPos && selTo <= itemEnd) {
+            return null;
+          }
+
+          const result = getPromotePlanForPos(newState.doc, pendingPos);
+          if (!result) {
+            // Clear stale pending state if item was emptied/checked/already above checked items
+            return newState.tr.setMeta(TASK_AUTOSORT_META, true);
+          }
+
+          const tr = newState.tr;
+          tr.delete(result.plan.from, result.plan.to);
+          tr.insert(result.plan.insertPos, result.itemNode);
+          tr.setMeta(TASK_AUTOSORT_META, true);
+          return tr;
+        },
+
+        props: {
+          handleDOMEvents: {
+            blur(view) {
+              const pendingPos = taskAutoPromotePluginKey.getState(view.state);
+              if (pendingPos === null || pendingPos === undefined) return false;
+
+              const result = getPromotePlanForPos(view.state.doc, pendingPos);
+              if (!result) return false;
+
+              const tr = view.state.tr;
+              tr.delete(result.plan.from, result.plan.to);
+              tr.insert(result.plan.insertPos, result.itemNode);
+              tr.setMeta(TASK_AUTOSORT_META, true);
+              view.dispatch(tr);
+              return false;
+            },
+          },
+        },
+      }),
+    ];
+  },
+
   addNodeView() {
     return ({ node, HTMLAttributes, getPos, editor }) => {
       const listItem = document.createElement("li");
@@ -194,6 +476,7 @@ export const SortableTaskItem = TaskItem.extend({
                     );
                     tr.delete(plan.from, plan.to);
                     tr.insert(plan.insertPos, updatedNode);
+                    tr.setMeta(TASK_AUTOSORT_META, true);
                     return true;
                   }
                 }
@@ -203,6 +486,7 @@ export const SortableTaskItem = TaskItem.extend({
                 ...liveNode.attrs,
                 checked,
               });
+              tr.setMeta(TASK_AUTOSORT_META, true);
               return true;
             })
             .run();
@@ -246,7 +530,6 @@ export const SortableTaskItem = TaskItem.extend({
         const prevUserSelect = document.body.style.userSelect;
 
         const updateVisuals = (clientX: number, clientY: number) => {
-          // Determine insertion gap among direct siblings of this taskList
           let nextIdx = siblingEls.length;
           for (let i = 0; i < siblingEls.length; i++) {
             const rect = siblingEls[i].getBoundingClientRect();
@@ -364,6 +647,7 @@ export const SortableTaskItem = TaskItem.extend({
 
               tr.delete(plan.from, plan.to);
               tr.insert(plan.insertPos, movedNode);
+              tr.setMeta(TASK_AUTOSORT_META, true);
               return true;
             })
             .run();
