@@ -2,6 +2,12 @@
 
 All notable changes to AlderPad are documented in this file.
 
+## [0.1.5] - 2026-12-14
+
+- **Automatic background update checks:** AlderPad now checks for new releases periodically while open (every 30 minutes) and when returning to the window (throttled to every 5 minutes), so the sidebar **Update available** badge appears automatically without needing to restart.
+- **Reliable Linux link & download opening:** Replaced blocking desktop openers on Linux with a non-blocking launcher that strips AppImage library overrides (`LD_LIBRARY_PATH` / `LD_PRELOAD`), preventing broken external links and giving clear toast feedback when opening GitHub Releases.
+- **Cleaner sidebar update pill:** Separated the `×` dismiss control from the main update button so hovering or clicking near the version badge never accidentally dismisses the update.
+
 ## [0.1.4] - 2026-12-14
 
 - **Linux AppImage fix on Arch / CachyOS / Fedora / Wayland:** Automatically disables WebKitGTK's DMA-BUF renderer and preloads the host's `libwayland-client.so.0` inside AppImage builds to prevent `EGL_BAD_PARAMETER` crashes on newer Mesa/Wayland systems.

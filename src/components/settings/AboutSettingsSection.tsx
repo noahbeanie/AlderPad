@@ -41,7 +41,13 @@ export function AboutSettingsSection() {
       await invoke("open_url_safe", { url });
     } catch (err) {
       console.error("Failed to open URL:", err);
-      toast.error(err instanceof Error ? err.message : "Failed to open URL");
+      const message =
+        typeof err === "string" && err.trim().length > 0
+          ? err
+          : err instanceof Error && err.message.trim().length > 0
+            ? err.message
+            : "Failed to open URL";
+      toast.error(message);
     }
   };
 

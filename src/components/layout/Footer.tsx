@@ -28,61 +28,61 @@ export const Footer = memo(function Footer({ onOpenSettings }: FooterProps) {
   return (
     <div className="shrink-0 border-t border-border/70 px-2 py-1.5 space-y-1">
       {showUpdatePill && updateInfo && (
-        <div className="group/update relative overflow-hidden rounded-lg border border-accent/25 bg-accent/8 hover:bg-accent/14 transition-colors">
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={() => void triggerUpdate()}
-            title={
-              isBusy
-                ? status === "installing"
-                  ? "Installing update…"
-                  : `Downloading AlderPad v${updateInfo.version}…`
-                : fallbackDownloadOnly
-                  ? `Download AlderPad v${updateInfo.version} from GitHub`
-                  : `Click to update to AlderPad v${updateInfo.version} and restart`
-            }
-            className="w-full px-2.5 py-1.75 flex items-center gap-2 text-left cursor-pointer disabled:cursor-default"
-          >
-            {isBusy ? (
-              <SpinnerIcon className="w-3.5 h-3.5 stroke-[1.8] text-accent animate-spin shrink-0" />
-            ) : (
-              <DownloadIcon className="w-3.5 h-3.5 stroke-[1.8] text-accent shrink-0" />
-            )}
-            <span className="flex-1 min-w-0 text-[12.5px] font-medium text-text truncate">
-              {status === "installing"
-                ? "Installing…"
-                : status === "downloading"
-                  ? "Updating…"
-                  : fallbackDownloadOnly
-                    ? `Download v${updateInfo.version}`
-                    : "Update available"}
-            </span>
-            <span
-              className={`text-[11px] font-mono text-accent shrink-0 tabular-nums transition-opacity ${
-                !isBusy ? "group-hover/update:opacity-0" : ""
-              }`}
-            >
-              {status === "downloading" && progress !== null
-                ? `${progress}%`
-                : `v${updateInfo.version}`}
-            </span>
-          </button>
-
-          {!isBusy && (
+        <div className="group/update overflow-hidden rounded-lg border border-accent/25 bg-accent/8 hover:bg-accent/14 transition-colors">
+          <div className="flex items-center">
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                dismissUpdateBanner();
-              }}
-              title="Dismiss until next version"
-              aria-label="Dismiss update notification"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-text-muted hover:text-text hover:bg-bg-muted/80 opacity-0 group-hover/update:opacity-100 focus:opacity-100 transition-opacity cursor-pointer"
+              disabled={isBusy}
+              onClick={() => void triggerUpdate()}
+              title={
+                isBusy
+                  ? status === "installing"
+                    ? "Installing update…"
+                    : `Downloading AlderPad v${updateInfo.version}…`
+                  : fallbackDownloadOnly
+                    ? `Open GitHub Releases to download AlderPad v${updateInfo.version}`
+                    : `Click to update to AlderPad v${updateInfo.version} and restart`
+              }
+              className="flex-1 min-w-0 pl-2.5 pr-1.5 py-1.75 flex items-center gap-2 text-left cursor-pointer disabled:cursor-default"
             >
-              <XIcon className="w-3 h-3 stroke-[1.9]" />
+              {isBusy ? (
+                <SpinnerIcon className="w-3.5 h-3.5 stroke-[1.8] text-accent animate-spin shrink-0" />
+              ) : (
+                <DownloadIcon className="w-3.5 h-3.5 stroke-[1.8] text-accent shrink-0" />
+              )}
+              <span className="flex-1 min-w-0 text-[12.5px] font-medium text-text truncate">
+                {status === "installing"
+                  ? "Installing…"
+                  : status === "downloading"
+                    ? "Updating…"
+                    : fallbackDownloadOnly
+                      ? `Download v${updateInfo.version}`
+                      : "Update available"}
+              </span>
+              {!fallbackDownloadOnly && (
+                <span className="text-[11px] font-mono text-accent shrink-0 tabular-nums">
+                  {status === "downloading" && progress !== null
+                    ? `${progress}%`
+                    : `v${updateInfo.version}`}
+                </span>
+              )}
             </button>
-          )}
+
+            {!isBusy && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  dismissUpdateBanner();
+                }}
+                title="Dismiss until next version"
+                aria-label="Dismiss update notification"
+                className="mr-1 p-1 rounded-md text-text-muted/70 hover:text-text hover:bg-bg-muted/80 opacity-60 group-hover/update:opacity-100 focus:opacity-100 transition-opacity cursor-pointer shrink-0"
+              >
+                <XIcon className="w-3 h-3 stroke-[1.9]" />
+              </button>
+            )}
+          </div>
 
           {isBusy && (
             <div className="h-0.5 w-full bg-accent/15">

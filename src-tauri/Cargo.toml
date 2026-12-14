@@ -1,6 +1,6 @@
 [package]
 name = "alderpad"
-version = "0.1.4"
+version = "0.1.5"
 description = "A fast, lightweight desktop notes app"
 license = "MIT"
 repository = "https://github.com/noahbeanie/AlderPad"
@@ -27,11 +27,13 @@ tokio = { version = "1", features = ["fs", "sync", "time"] }
 base64 = "0.22"
 url = "2"
 urlencoding = "2"
-open = "5"
 regex = "1"
 walkdir = "2"
 tauri-plugin-single-instance = "2"
 chrono = "0.4"
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+open = "5"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation = { version = "0.3", features = ["NSUserDefaults", "NSString"] }

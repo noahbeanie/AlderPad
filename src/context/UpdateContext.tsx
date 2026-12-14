@@ -46,8 +46,21 @@ interface UpdateContextValue {
 
 const DISMISSED_VERSION_KEY = "alderpad:dismissedUpdateVersion";
 const RELEASES_URL = "https://github.com/noahbeanie/AlderPad/releases/latest";
+const INITIAL_CHECK_DELAY_MS = 4_000;
+const PERIODIC_CHECK_INTERVAL_MS = 30 * 60 * 1_000;
+const FOCUS_CHECK_THROTTLE_MS = 5 * 60 * 1_000;
 
 const UpdateContext = createContext<UpdateContextValue | null>(null);
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  if (typeof err === "string" && err.trim().length > 0) {
+    return err.trim();
+  }
+  if (err instanceof Error && err.message.trim().length > 0) {
+    return err.message.trim();
+  }
+  return fallback;
+}
 
 function getDismissedVersion(): string | null {
   try {
@@ -77,18 +90,26 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 
   const pendingUpdateRef = useRef<Update | null>(null);
   const busyRef = useRef(false);
-  const selfUpdateSupportedRef = useRef<boolean>(true);
+  const lastCheckedAtRef = useRef(0);
+  const selfUpdatePromiseRef = useRef<Promise<boolean> | null>(null);
+
+  const getSelfUpdateSupported = useCallback((): Promise<boolean> => {
+    if (!selfUpdatePromiseRef.current) {
+      selfUpdatePromiseRef.current = invoke<boolean>("can_self_update")
+        .then((supported) => {
+          if (!supported) {
+            setFallbackDownloadOnly(true);
+          }
+          return supported;
+        })
+        .catch(() => true);
+    }
+    return selfUpdatePromiseRef.current;
+  }, []);
 
   useEffect(() => {
-    invoke<boolean>("can_self_update")
-      .then((supported) => {
-        selfUpdateSupportedRef.current = supported;
-        if (!supported) {
-          setFallbackDownloadOnly(true);
-        }
-      })
-      .catch(() => {});
-  }, []);
+    void getSelfUpdateSupported();
+  }, [getSelfUpdateSupported]);
 
   const dismissUpdateBanner = useCallback(() => {
     if (!updateInfo) return;
@@ -107,18 +128,45 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
   const openReleasePage = useCallback(async () => {
     try {
       await invoke("open_url_safe", { url: RELEASES_URL });
+      toast.info("Opened GitHub Releases in your browser");
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Could not open releases page",
-      );
+      toast.error(getErrorMessage(err, "Could not open releases page"));
     }
   }, []);
 
   const installUpdate = useCallback(async () => {
-    const update = pendingUpdateRef.current;
-    if (!update || busyRef.current) return;
+    if (busyRef.current) return;
 
     busyRef.current = true;
+    let update = pendingUpdateRef.current;
+    if (!update) {
+      try {
+        update = await check();
+        if (update) {
+          pendingUpdateRef.current = update;
+          setUpdateInfo({
+            version: update.version,
+            currentVersion: update.currentVersion,
+            body: update.body,
+            date: update.date,
+          });
+        } else {
+          setUpdateInfo(null);
+          setStatus("up-to-date");
+          toast.success("AlderPad is up to date");
+          busyRef.current = false;
+          return;
+        }
+      } catch (err) {
+        const message = getErrorMessage(err, "Could not fetch update");
+        setError(message);
+        setStatus("error");
+        toast.error(message);
+        busyRef.current = false;
+        return;
+      }
+    }
+
     setStatus("downloading");
     setProgress(0);
     setError(null);
@@ -158,8 +206,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
       await relaunch();
     } catch (err) {
       console.error("In-app update install failed:", err);
-      const message =
-        err instanceof Error ? err.message : "Automatic install unavailable";
+      const message = getErrorMessage(err, "Automatic install unavailable");
       setFallbackDownloadOnly(true);
       setStatus("available");
       setProgress(null);
@@ -188,16 +235,25 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
       const silent = options?.silent ?? false;
       if (busyRef.current) return;
 
+      const hadPendingUpdate = pendingUpdateRef.current !== null;
       busyRef.current = true;
-      setStatus("checking");
-      setError(null);
+      lastCheckedAtRef.current = Date.now();
+      if (!silent || !hadPendingUpdate) {
+        setStatus("checking");
+      }
+      if (!silent) {
+        setError(null);
+      }
 
       try {
-        const update = await check();
+        const [update, selfUpdateSupported] = await Promise.all([
+          check(),
+          getSelfUpdateSupported(),
+        ]);
         if (update) {
           releasePendingUpdate();
           pendingUpdateRef.current = update;
-          setFallbackDownloadOnly(!selfUpdateSupportedRef.current);
+          setFallbackDownloadOnly(!selfUpdateSupported);
           setUpdateInfo({
             version: update.version,
             currentVersion: update.currentVersion,
@@ -205,6 +261,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
             date: update.date,
           });
           setStatus("available");
+          setError(null);
 
           // Manual check re-surfaces the sidebar badge if previously dismissed
           if (!silent) {
@@ -226,11 +283,13 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         console.warn("Update check failed:", err);
         if (silent) {
-          // Stay quiet when offline or before a release manifest exists
-          setStatus("idle");
+          // Stay quiet when offline or before a release manifest exists,
+          // and keep any already-detected update badge visible.
+          if (!hadPendingUpdate) {
+            setStatus("idle");
+          }
         } else {
-          const message =
-            err instanceof Error ? err.message : "Could not check for updates";
+          const message = getErrorMessage(err, "Could not check for updates");
           setError(message);
           setStatus("error");
           toast.error("Could not check for updates. Try again later.");
@@ -239,16 +298,36 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
         busyRef.current = false;
       }
     },
-    [installUpdate, releasePendingUpdate],
+    [getSelfUpdateSupported, releasePendingUpdate],
   );
 
-  // Silent background check shortly after launch (never blocks startup)
+  // Automatic silent update checks: shortly after launch, periodically while
+  // open, and when returning to the window after a throttle cooldown.
   useEffect(() => {
-    const timer = window.setTimeout(() => {
+    const initialTimer = window.setTimeout(() => {
       void checkForUpdates({ silent: true });
-    }, 4000);
+    }, INITIAL_CHECK_DELAY_MS);
+
+    const intervalId = window.setInterval(() => {
+      void checkForUpdates({ silent: true });
+    }, PERIODIC_CHECK_INTERVAL_MS);
+
+    const checkOnReturn = () => {
+      if (document.visibilityState === "hidden") return;
+      if (Date.now() - lastCheckedAtRef.current < FOCUS_CHECK_THROTTLE_MS) {
+        return;
+      }
+      void checkForUpdates({ silent: true });
+    };
+
+    window.addEventListener("focus", checkOnReturn);
+    document.addEventListener("visibilitychange", checkOnReturn);
+
     return () => {
-      window.clearTimeout(timer);
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", checkOnReturn);
+      document.removeEventListener("visibilitychange", checkOnReturn);
       releasePendingUpdate();
     };
   }, [checkForUpdates, releasePendingUpdate]);

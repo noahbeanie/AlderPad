@@ -3115,9 +3115,19 @@ async fn open_asset_file(
         return Err("Invalid asset file location".to_string());
     }
 
-    // Use the validated non-verbatim target_path with the cross-platform `open` crate
-    // (avoids Windows `\\?\` canonicalize issues and avoids flashing a cmd.exe window).
-    open::that(&target_path).map_err(|e| format!("Failed to open attached file: {}", e))?;
+    #[cfg(target_os = "linux")]
+    {
+        let target_str = target_path.to_string_lossy();
+        spawn_linux_desktop_opener(&target_str)?;
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        // Use the validated non-verbatim target_path with the cross-platform `open` crate
+        // (avoids Windows `\\?\` canonicalize issues and avoids flashing a cmd.exe window).
+        open::that_detached(&target_path)
+            .map_err(|e| format!("Failed to open attached file: {}", e))?;
+    }
 
     Ok(())
 }
@@ -3176,6 +3186,62 @@ async fn open_folder_dialog(
     Ok(result.map(|p| p.to_string()))
 }
 
+#[cfg(target_os = "linux")]
+fn spawn_linux_desktop_opener(target: &str) -> Result<(), String> {
+    use std::process::{Command, Stdio};
+
+    let in_appimage = std::env::var_os("APPIMAGE").is_some();
+    let launchers: &[(&str, &[&str])] = &[
+        ("xdg-open", &[]),
+        ("gio", &["open"]),
+        ("kde-open", &[]),
+    ];
+
+    let mut last_err: Option<std::io::Error> = None;
+    for (bin, prefix_args) in launchers {
+        let mut cmd = Command::new(bin);
+        cmd.args(*prefix_args)
+            .arg(target)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+
+        // Strip AppImage runtime overrides so the host browser / file manager
+        // does not inherit Ubuntu 22.04 libraries or WebKitGTK LD_PRELOAD.
+        if in_appimage {
+            for key in [
+                "APPIMAGE",
+                "APPDIR",
+                "LD_LIBRARY_PATH",
+                "LD_PRELOAD",
+                "QT_PLUGIN_PATH",
+                "QML2_IMPORT_PATH",
+            ] {
+                cmd.env_remove(key);
+            }
+        }
+
+        match cmd.spawn() {
+            Ok(mut child) => {
+                // Reap the launcher process in the background so it never leaves a zombie
+                // and never blocks the Tokio runtime.
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+                return Ok(());
+            }
+            Err(err) => last_err = Some(err),
+        }
+    }
+
+    Err(format!(
+        "Failed to open target: {}",
+        last_err
+            .map(|e| e.to_string())
+            .unwrap_or_else(|| "no desktop opener found".to_string())
+    ))
+}
+
 #[tauri::command]
 async fn open_in_file_manager(path: String) -> Result<(), String> {
     let path_buf = PathBuf::from(&path);
@@ -3203,10 +3269,7 @@ async fn open_in_file_manager(path: String) -> Result<(), String> {
 
     #[cfg(target_os = "linux")]
     {
-        std::process::Command::new("xdg-open")
-            .arg(&path)
-            .spawn()
-            .map_err(|e| e.to_string())?;
+        spawn_linux_desktop_opener(&path)?;
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
@@ -3232,8 +3295,15 @@ async fn open_url_safe(url: String) -> Result<(), String> {
         }
     }
 
-    // Use system opener
-    open::that(&url).map_err(|e| format!("Failed to open URL: {}", e))
+    #[cfg(target_os = "linux")]
+    {
+        spawn_linux_desktop_opener(&url)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        open::that_detached(&url).map_err(|e| format!("Failed to open URL: {}", e))
+    }
 }
 
 /// Marker comment embedded in CLI wrapper scripts installed by AlderPad.
