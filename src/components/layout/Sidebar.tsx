@@ -29,6 +29,8 @@ import {
   PanelLeftIcon,
   SettingsIcon,
   ChevronDownIcon,
+  DownloadIcon,
+  SpinnerIcon,
 } from "../icons";
 import { isWindows } from "../../lib/platform";
 import { useShortcuts } from "../../context/ThemeContext";
@@ -461,7 +463,15 @@ export function Sidebar({
   );
 
   const { getShortcutLabel } = useShortcuts();
-  const { hasAvailableUpdate, updateInfo } = useUpdates();
+  const {
+    status: updateStatus,
+    hasAvailableUpdate,
+    isBannerDismissed,
+    updateInfo,
+    progress: updateProgress,
+    fallbackDownloadOnly,
+    triggerUpdate,
+  } = useUpdates();
   const sidebarToggleShortcut = getShortcutLabel("toggleSidebar");
   const newNoteShortcut = getShortcutLabel("newNote");
   const dailyNoteShortcut = getShortcutLabel("todayNote");
@@ -556,8 +566,44 @@ export function Sidebar({
 
         <div className="flex-1 w-full" data-tauri-drag-region />
 
-        {/* Bottom settings button aligned with expanded footer */}
-        <div className="shrink-0 w-full border-t border-border/70 py-2 flex justify-center">
+        {/* Bottom update + settings buttons aligned with expanded footer */}
+        <div className="shrink-0 w-full border-t border-border/70 py-2 flex flex-col items-center gap-1.5">
+          {hasAvailableUpdate &&
+            updateInfo &&
+            (!isBannerDismissed ||
+              updateStatus === "downloading" ||
+              updateStatus === "installing") && (
+              <Tooltip
+                content={
+                  updateStatus === "installing"
+                    ? "Installing update…"
+                    : updateStatus === "downloading"
+                      ? `Downloading v${updateInfo.version}${updateProgress !== null ? ` (${updateProgress}%)` : "…"}`
+                      : fallbackDownloadOnly
+                        ? `Download AlderPad v${updateInfo.version}`
+                        : `Update available (v${updateInfo.version}) — Click to update`
+                }
+                side="right"
+              >
+                <button
+                  type="button"
+                  disabled={
+                    updateStatus === "downloading" ||
+                    updateStatus === "installing"
+                  }
+                  onClick={() => void triggerUpdate()}
+                  aria-label={`Update to AlderPad v${updateInfo.version}`}
+                  className="w-8 h-8 rounded-lg flex items-center justify-center bg-accent/12 text-accent border border-accent/25 hover:bg-accent/20 transition-colors cursor-pointer disabled:cursor-default"
+                >
+                  {updateStatus === "downloading" ||
+                  updateStatus === "installing" ? (
+                    <SpinnerIcon className="w-4 h-4 stroke-[1.7] animate-spin" />
+                  ) : (
+                    <DownloadIcon className="w-4 h-4 stroke-[1.7]" />
+                  )}
+                </button>
+              </Tooltip>
+            )}
           <Tooltip
             content={
               hasAvailableUpdate && updateInfo
@@ -573,7 +619,7 @@ export function Sidebar({
               className="relative w-8 h-8 rounded-md flex items-center justify-center text-text-muted hover:text-text hover:bg-bg-muted transition-colors cursor-pointer"
             >
               <SettingsIcon className="w-4.25 h-4.25 stroke-[1.5]" />
-              {hasAvailableUpdate && (
+              {hasAvailableUpdate && isBannerDismissed && (
                 <span
                   className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-accent ring-2 ring-bg-secondary"
                   aria-hidden="true"

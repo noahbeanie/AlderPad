@@ -36,8 +36,11 @@ interface UpdateContextValue {
   error: string | null;
   fallbackDownloadOnly: boolean;
   hasAvailableUpdate: boolean;
+  isBannerDismissed: boolean;
   checkForUpdates: (options?: { silent?: boolean }) => Promise<void>;
   installUpdate: () => Promise<void>;
+  triggerUpdate: () => Promise<void>;
+  dismissUpdateBanner: () => void;
   openReleasePage: () => Promise<void>;
 }
 
@@ -68,9 +71,18 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fallbackDownloadOnly, setFallbackDownloadOnly] = useState(false);
+  const [dismissedVersion, setDismissedVersionState] = useState<string | null>(
+    () => getDismissedVersion(),
+  );
 
   const pendingUpdateRef = useRef<Update | null>(null);
   const busyRef = useRef(false);
+
+  const dismissUpdateBanner = useCallback(() => {
+    if (!updateInfo) return;
+    setDismissedVersion(updateInfo.version);
+    setDismissedVersionState(updateInfo.version);
+  }, [updateInfo]);
 
   const releasePendingUpdate = useCallback(() => {
     const prev = pendingUpdateRef.current;
@@ -182,21 +194,14 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
           });
           setStatus("available");
 
-          const dismissed = getDismissedVersion();
-          if (!silent || dismissed !== update.version) {
-            toast(`AlderPad v${update.version} is available`, {
-              id: "alderpad-update-available",
-              duration: 12000,
-              action: {
-                label: "Update & Restart",
-                onClick: () => {
-                  void installUpdate();
-                },
-              },
-              onDismiss: () => {
-                setDismissedVersion(update.version);
-              },
-            });
+          // Manual check re-surfaces the sidebar badge if previously dismissed
+          if (!silent) {
+            setDismissedVersionState(null);
+            try {
+              localStorage.removeItem(DISMISSED_VERSION_KEY);
+            } catch {
+              // ignore storage errors
+            }
           }
         } else {
           releasePendingUpdate();
@@ -236,6 +241,18 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     };
   }, [checkForUpdates, releasePendingUpdate]);
 
+  const triggerUpdate = useCallback(async () => {
+    if (fallbackDownloadOnly) {
+      await openReleasePage();
+    } else {
+      await installUpdate();
+    }
+  }, [fallbackDownloadOnly, installUpdate, openReleasePage]);
+
+  const isBannerDismissed = Boolean(
+    updateInfo && dismissedVersion === updateInfo.version,
+  );
+
   const value = useMemo<UpdateContextValue>(
     () => ({
       status,
@@ -248,8 +265,11 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
         (status === "available" ||
           status === "downloading" ||
           status === "installing"),
+      isBannerDismissed,
       checkForUpdates,
       installUpdate,
+      triggerUpdate,
+      dismissUpdateBanner,
       openReleasePage,
     }),
     [
@@ -258,8 +278,11 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
       progress,
       error,
       fallbackDownloadOnly,
+      isBannerDismissed,
       checkForUpdates,
       installUpdate,
+      triggerUpdate,
+      dismissUpdateBanner,
       openReleasePage,
     ],
   );
