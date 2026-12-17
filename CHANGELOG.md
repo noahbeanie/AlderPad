@@ -2,6 +2,10 @@
 
 All notable changes to AlderPad are documented in this file.
 
+## [0.1.7] - 2026-12-17
+
+- **In-app patch notes modal:** Added a note icon to the sidebar update alert above **Settings** so you can read formatted release notes (bullets, bold text, and inline code) in a modal before or during an update, with quick actions to view on GitHub or install right away.
+
 ## [0.1.6] - 2026-12-17
 
 - **One-click removal for structured blocks:** Added a subtle, right-aligned hover trash button (hidden at rest, hidden in Print/PDF export, single-step `Ctrl+Z` / `⌘Z` undo) to Code Blocks, Callouts, Toggle Lists, Images, Dividers (`---`), and YAML Frontmatter blocks.

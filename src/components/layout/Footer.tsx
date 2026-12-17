@@ -1,7 +1,14 @@
-import { memo } from "react";
-import { DownloadIcon, SettingsIcon, SpinnerIcon, XIcon } from "../icons";
+import { memo, useState } from "react";
+import {
+  DownloadIcon,
+  NoteIcon,
+  SettingsIcon,
+  SpinnerIcon,
+  XIcon,
+} from "../icons";
 import { useShortcuts } from "../../context/ThemeContext";
 import { useUpdates } from "../../context/UpdateContext";
+import { PatchNotesModal } from "../updates/PatchNotesModal";
 
 interface FooterProps {
   onOpenSettings?: () => void;
@@ -9,6 +16,7 @@ interface FooterProps {
 
 export const Footer = memo(function Footer({ onOpenSettings }: FooterProps) {
   const { getShortcutLabel } = useShortcuts();
+  const [patchNotesOpen, setPatchNotesOpen] = useState(false);
   const {
     status,
     updateInfo,
@@ -43,7 +51,7 @@ export const Footer = memo(function Footer({ onOpenSettings }: FooterProps) {
                     ? `Open GitHub Releases to download AlderPad v${updateInfo.version}`
                     : `Click to update to AlderPad v${updateInfo.version} and restart`
               }
-              className="flex-1 min-w-0 pl-2.5 pr-1.5 py-1.75 flex items-center gap-2 text-left cursor-pointer disabled:cursor-default"
+              className="flex-1 min-w-0 pl-2.5 pr-1 py-1.75 flex items-center gap-1.5 text-left cursor-pointer disabled:cursor-default"
             >
               {isBusy ? (
                 <SpinnerIcon className="w-3.5 h-3.5 stroke-[1.8] text-accent animate-spin shrink-0" />
@@ -68,20 +76,35 @@ export const Footer = memo(function Footer({ onOpenSettings }: FooterProps) {
               )}
             </button>
 
-            {!isBusy && (
+            <div className="flex items-center gap-0.5 mr-1 shrink-0">
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  dismissUpdateBanner();
+                  setPatchNotesOpen(true);
                 }}
-                title="Dismiss until next version"
-                aria-label="Dismiss update notification"
-                className="mr-1 p-1 rounded-md text-text-muted/70 hover:text-text hover:bg-bg-muted/80 opacity-60 group-hover/update:opacity-100 focus:opacity-100 transition-opacity cursor-pointer shrink-0"
+                title={`View patch notes for v${updateInfo.version}`}
+                aria-label="View patch notes"
+                className="p-1 rounded-md text-text-muted/75 hover:text-text hover:bg-bg-muted/80 opacity-75 group-hover/update:opacity-100 focus:opacity-100 transition-opacity cursor-pointer shrink-0"
               >
-                <XIcon className="w-3 h-3 stroke-[1.9]" />
+                <NoteIcon className="w-3.25 h-3.25 stroke-[1.8]" />
               </button>
-            )}
+
+              {!isBusy && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    dismissUpdateBanner();
+                  }}
+                  title="Dismiss until next version"
+                  aria-label="Dismiss update notification"
+                  className="p-1 rounded-md text-text-muted/70 hover:text-text hover:bg-bg-muted/80 opacity-60 group-hover/update:opacity-100 focus:opacity-100 transition-opacity cursor-pointer shrink-0"
+                >
+                  <XIcon className="w-3 h-3 stroke-[1.9]" />
+                </button>
+              )}
+            </div>
           </div>
 
           {isBusy && (
@@ -126,6 +149,11 @@ export const Footer = memo(function Footer({ onOpenSettings }: FooterProps) {
           {settingsShortcut}
         </span>
       </button>
+
+      <PatchNotesModal
+        open={patchNotesOpen}
+        onClose={() => setPatchNotesOpen(false)}
+      />
     </div>
   );
 });
