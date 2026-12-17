@@ -492,6 +492,33 @@ html.dark {
   outline-offset: 2px;
 }
 
+/* Divider / horizontal rule NodeView wrapper */
+.alderpad-divider-wrapper {
+  position: relative;
+  padding: 0.75rem 0;
+  margin: 0.75em 0;
+  cursor: pointer;
+}
+
+.alderpad-divider-wrapper hr {
+  margin: 0 !important;
+  border-color: var(--color-border);
+  transition: border-color 0.15s;
+}
+
+.alderpad-divider-wrapper:hover hr {
+  border-color: color-mix(in srgb, var(--color-text-muted) 45%, var(--color-border));
+}
+
+.alderpad-divider-wrapper.is-selected hr {
+  border-color: var(--color-accent);
+}
+
+/* Frontmatter NodeView wrapper */
+.alderpad-frontmatter-wrapper {
+  position: relative;
+}
+
 /* Syntax highlighting tokens */
 .hljs-keyword,
 .hljs-selector-tag,
@@ -604,7 +631,7 @@ html.dark {
   color: var(--color-text-muted);
   border: 1px dashed var(--color-border);
   border-radius: 0.5rem;
-  padding: 0.75rem 1rem;
+  padding: 0.75rem 2.5rem 0.75rem 1rem;
   white-space: pre-wrap;
   overflow-x: auto;
 }
@@ -1299,7 +1326,9 @@ table.not-prose th {
   /* Preserve AlderPad highlights, callouts, toggles, and checklists in Print / PDF */
   .task-drag-handle,
   .task-drop-indicator,
-  .task-drag-ghost {
+  .task-drag-ghost,
+  .alderpad-block-remove,
+  .ProseMirror .alderpad-callout button.alderpad-block-remove {
     display: none !important;
   }
 

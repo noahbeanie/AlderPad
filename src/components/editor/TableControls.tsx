@@ -171,7 +171,7 @@ export function TableControls({
     <div
       contentEditable={false}
       onMouseDown={(e) => e.preventDefault()}
-      className="pointer-events-none select-none"
+      className="alderpad-block-remove pointer-events-none select-none"
     >
       {/* Compact table action bar */}
       <div

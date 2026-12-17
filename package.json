@@ -1,7 +1,7 @@
 {
   "name": "alderpad",
   "private": true,
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "A fast, lightweight desktop notes app for macOS, Windows, and Linux.",
   "license": "MIT",
   "repository": {
@@ -32,6 +32,7 @@
     "@tauri-apps/plugin-updater": "^2.14.1",
     "@tiptap/core": "^3.19.0",
     "@tiptap/extension-code-block-lowlight": "^3.20.0",
+    "@tiptap/extension-horizontal-rule": "^3.20.0",
     "@tiptap/extension-image": "^3.18.0",
     "@tiptap/extension-link": "^3.18.0",
     "@tiptap/extension-placeholder": "^3.18.0",

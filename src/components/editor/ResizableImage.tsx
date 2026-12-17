@@ -10,7 +10,7 @@ import type { JSONContent } from "@tiptap/core";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { dirname, join } from "@tauri-apps/api/path";
 import { useOptionalNotes } from "../../context/NotesContext";
-import { XIcon } from "../icons";
+import { TrashIcon, XIcon } from "../icons";
 
 function isDirectImageUrl(src: string): boolean {
   if (!src) return true;
@@ -32,6 +32,8 @@ function escapeHtmlAttr(value: string): string {
 function ResizableImageView({
   node,
   updateAttributes,
+  deleteNode,
+  editor,
   selected,
 }: ReactNodeViewProps) {
   const { src, alt, title, width } = node.attrs;
@@ -156,19 +158,42 @@ function ResizableImageView({
         className="opacity-0 group-hover:opacity-100 transition-opacity absolute top-1/2 -translate-y-1/2 right-1.5 w-1.5 h-10 rounded-full bg-text/60 hover:bg-accent cursor-ew-resize shadow-sm"
       />
 
-      {/* Reset width pill when custom resized */}
-      {appliedWidth && (
-        <button
-          type="button"
+      {/* Top-right hover actions (reset width + remove) */}
+      {(appliedWidth || editor.isEditable) && (
+        <div
           contentEditable={false}
-          onClick={(e) => {
-            e.stopPropagation();
-            updateAttributes({ width: null });
-          }}
-          className="opacity-0 group-hover:opacity-100 transition-opacity absolute top-2 right-2 px-2 py-0.5 rounded bg-bg/90 border border-border text-2xs text-text-muted hover:text-text cursor-pointer shadow-sm"
+          className="alderpad-block-remove opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity absolute top-2 right-2 flex items-center gap-1"
         >
-          {appliedWidth}px · Reset
-        </button>
+          {appliedWidth && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                updateAttributes({ width: null });
+              }}
+              className="h-6 px-2 rounded bg-bg/90 backdrop-blur-xs border border-border text-2xs text-text-muted hover:text-text cursor-pointer shadow-sm"
+            >
+              {appliedWidth}px · Reset
+            </button>
+          )}
+          {editor.isEditable && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                deleteNode();
+                editor.commands.focus();
+              }}
+              title="Remove image"
+              aria-label="Remove image"
+              className="inline-flex items-center justify-center w-6 h-6 rounded bg-bg/90 backdrop-blur-xs border border-border text-text-muted hover:text-red-500 hover:border-red-500/35 hover:bg-bg transition-colors cursor-pointer shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-red-500/40"
+            >
+              <TrashIcon className="w-3.5 h-3.5 stroke-[1.7]" />
+            </button>
+          )}
+        </div>
       )}
 
       {/* Click-to-zoom lightbox */}

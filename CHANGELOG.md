@@ -2,6 +2,12 @@
 
 All notable changes to AlderPad are documented in this file.
 
+## [0.1.6] - 2026-12-17
+
+- **One-click removal for structured blocks:** Added a subtle, right-aligned hover trash button (hidden at rest, hidden in Print/PDF export, single-step `Ctrl+Z` / `⌘Z` undo) to Code Blocks, Callouts, Toggle Lists, Images, Dividers (`---`), and YAML Frontmatter blocks.
+- **Easier Frontmatter & collapsed Toggle cleanup:** Toggle Lists can now be removed even while collapsed without flushing stale edits, and empty Frontmatter blocks can also be removed with `Backspace`.
+- **Cleaner Print/PDF export:** Ensured the floating table toolbar and all block remove buttons are suppressed when printing or exporting to PDF.
+
 ## [0.1.5] - 2026-12-14
 
 - **Automatic background update checks:** AlderPad now checks for new releases periodically while open (every 30 minutes) and when returning to the window (throttled to every 5 minutes), so the sidebar **Update available** badge appears automatically without needing to restart.

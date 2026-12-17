@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { NodeViewWrapper, NodeViewContent } from "@tiptap/react";
 import type { ReactNodeViewProps } from "@tiptap/react";
 import { SUPPORTED_LANGUAGES } from "./lowlight";
-import { ChevronDownIcon } from "../icons";
+import { ChevronDownIcon, TrashIcon } from "../icons";
 import { CodeCopyButton } from "../ui";
 
 const btnClass =
@@ -50,7 +50,12 @@ function normalizeLanguage(raw: string | null | undefined): string {
   return lower;
 }
 
-export function CodeBlockView({ node, updateAttributes }: ReactNodeViewProps) {
+export function CodeBlockView({
+  node,
+  updateAttributes,
+  deleteNode,
+  editor,
+}: ReactNodeViewProps) {
   const language = normalizeLanguage(node.attrs.language);
   const isCustomLanguage =
     Boolean(language) && !SUPPORTED_LANGUAGE_VALUES.has(language);
@@ -62,6 +67,11 @@ export function CodeBlockView({ node, updateAttributes }: ReactNodeViewProps) {
     },
     [updateAttributes],
   );
+
+  const handleDelete = useCallback(() => {
+    deleteNode();
+    editor.commands.focus();
+  }, [deleteNode, editor]);
 
   return (
     <NodeViewWrapper className="code-block-wrapper" as="div">
@@ -90,6 +100,21 @@ export function CodeBlockView({ node, updateAttributes }: ReactNodeViewProps) {
           </select>
           <ChevronDownIcon className="w-3.25 h-3.25 stroke-[1.7] absolute right-1.25 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted" />
         </div>
+        {editor.isEditable && (
+          <>
+            <div className="w-px h-3.5 bg-border mx-0.5" />
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleDelete}
+              title="Remove code block"
+              aria-label="Remove code block"
+              className="alderpad-block-remove inline-flex items-center justify-center w-6 h-6 rounded text-text-muted hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-red-500/40"
+            >
+              <TrashIcon className="w-3.5 h-3.5 stroke-[1.7]" />
+            </button>
+          </>
+        )}
       </div>
       <pre>
         {/* @ts-expect-error - "code" is a valid intrinsic element for NodeViewContent */}

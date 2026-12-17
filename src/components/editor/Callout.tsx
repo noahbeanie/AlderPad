@@ -11,6 +11,7 @@ import {
   ReactNodeViewRenderer,
   type ReactNodeViewProps,
 } from "@tiptap/react";
+import { TrashIcon } from "../icons";
 
 export type CalloutVariant = "note" | "tip" | "warning" | "info";
 
@@ -58,7 +59,12 @@ function CalloutIcon({ variant }: { variant: CalloutVariant }) {
   );
 }
 
-function CalloutView({ node, updateAttributes }: ReactNodeViewProps) {
+function CalloutView({
+  node,
+  updateAttributes,
+  deleteNode,
+  editor,
+}: ReactNodeViewProps) {
   const variant = (node.attrs.calloutType || "note") as CalloutVariant;
   const current = VARIANTS.find((v) => v.id === variant) ?? VARIANTS[0];
 
@@ -79,7 +85,7 @@ function CalloutView({ node, updateAttributes }: ReactNodeViewProps) {
 
   return (
     <NodeViewWrapper
-      className="alderpad-callout"
+      className="alderpad-callout group/callout"
       data-callout-type={variant}
     >
       <div
@@ -97,6 +103,21 @@ function CalloutView({ node, updateAttributes }: ReactNodeViewProps) {
           <CalloutIcon variant={variant} />
           {current.label}
         </button>
+        {editor.isEditable && (
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              deleteNode();
+              editor.commands.focus();
+            }}
+            title="Remove callout"
+            aria-label="Remove callout"
+            className="alderpad-block-remove inline-flex items-center justify-center w-6 h-6 -mr-1 rounded text-text-muted opacity-0 group-hover/callout:opacity-100 focus-visible:opacity-100 hover:text-red-500 hover:bg-red-500/10 transition-all cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-red-500/40"
+          >
+            <TrashIcon className="w-3.5 h-3.5 stroke-[1.7]" />
+          </button>
+        )}
       </div>
       <NodeViewContent className="alderpad-callout-content" />
     </NodeViewWrapper>

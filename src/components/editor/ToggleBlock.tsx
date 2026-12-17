@@ -12,11 +12,12 @@ import {
   type ReactNodeViewProps,
 } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
-import { ChevronRightIcon } from "../icons";
+import { ChevronRightIcon, TrashIcon } from "../icons";
 
 function ToggleBlockView({
   node,
   updateAttributes,
+  deleteNode,
   editor,
   getPos,
 }: ReactNodeViewProps) {
@@ -27,6 +28,7 @@ function ToggleBlockView({
   const attrRef = useRef(attrSummary);
   attrRef.current = attrSummary;
   const commitTimerRef = useRef<number | null>(null);
+  const deletedRef = useRef(false);
 
   useEffect(() => {
     setDraftSummary(attrSummary);
@@ -38,7 +40,7 @@ function ToggleBlockView({
       clearTimeout(commitTimerRef.current);
       commitTimerRef.current = null;
     }
-    if (value !== attrRef.current) {
+    if (!deletedRef.current && value !== attrRef.current) {
       updateAttributes({ summary: value });
     }
   };
@@ -50,7 +52,7 @@ function ToggleBlockView({
         clearTimeout(commitTimerRef.current);
         commitTimerRef.current = null;
       }
-      if (draftRef.current !== attrRef.current) {
+      if (!deletedRef.current && draftRef.current !== attrRef.current) {
         updateAttributes({ summary: draftRef.current });
       }
     };
@@ -106,8 +108,21 @@ function ToggleBlockView({
     }
   };
 
+  const handleDelete = () => {
+    deletedRef.current = true;
+    if (commitTimerRef.current !== null) {
+      clearTimeout(commitTimerRef.current);
+      commitTimerRef.current = null;
+    }
+    deleteNode();
+    editor.commands.focus();
+  };
+
   return (
-    <NodeViewWrapper className="alderpad-toggle" data-toggle-block="">
+    <NodeViewWrapper
+      className="alderpad-toggle group/toggle"
+      data-toggle-block=""
+    >
       <div
         contentEditable={false}
         className="flex items-center gap-1.5 select-none"
@@ -129,8 +144,20 @@ function ToggleBlockView({
           onBlur={() => commitSummary()}
           onKeyDown={handleSummaryKeyDown}
           placeholder="Toggle heading..."
-          className="flex-1 bg-transparent text-text font-medium outline-none placeholder:text-text-muted/60 text-[inherit]"
+          className="flex-1 min-w-0 bg-transparent text-text font-medium outline-none placeholder:text-text-muted/60 text-[inherit]"
         />
+        {editor.isEditable && (
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleDelete}
+            title="Remove toggle list"
+            aria-label="Remove toggle list"
+            className="alderpad-block-remove inline-flex items-center justify-center w-6 h-6 -mr-0.5 rounded text-text-muted opacity-0 group-hover/toggle:opacity-100 focus-visible:opacity-100 hover:text-red-500 hover:bg-red-500/10 transition-all cursor-pointer shrink-0 outline-none focus-visible:ring-1 focus-visible:ring-red-500/40"
+          >
+            <TrashIcon className="w-3.5 h-3.5 stroke-[1.7]" />
+          </button>
+        )}
       </div>
       <div
         className={`alderpad-toggle-body pl-6 ${isOpen ? "block" : "hidden"}`}

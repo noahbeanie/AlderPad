@@ -64,6 +64,7 @@ import { WikilinkSuggestion } from "./WikilinkSuggestion";
 import { EditorWidthHandles } from "./EditorWidthHandle";
 import { HighlightMark } from "./HighlightMark";
 import { Callout } from "./Callout";
+import { Divider } from "./Divider";
 import { ToggleBlock } from "./ToggleBlock";
 import { ResizableImage } from "./ResizableImage";
 import { BubbleMenuBar } from "./BubbleMenuBar";
@@ -773,8 +774,10 @@ export function Editor({
           levels: [1, 2, 3, 4, 5, 6],
         },
         codeBlock: false,
+        horizontalRule: false,
         link: false,
       }),
+      Divider,
       CodeBlockLowlight.extend({
         addNodeView() {
           return ReactNodeViewRenderer(CodeBlockView);
