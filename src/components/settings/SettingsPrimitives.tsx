@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MinusIcon, PlusIcon } from "../icons";
 import { cn } from "../../lib/utils";
 
@@ -248,6 +248,7 @@ export function SettingsStepper({
   className?: string;
 }) {
   const [draft, setDraft] = useState(String(value));
+  const skipBlurRef = useRef(false);
 
   useEffect(() => {
     setDraft(String(value));
@@ -297,14 +298,21 @@ export function SettingsStepper({
           value={draft}
           aria-label={inputLabel}
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
+          onBlur={() => {
+            if (skipBlurRef.current) {
+              skipBlurRef.current = false;
+              return;
+            }
+            commit();
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              commit();
               e.currentTarget.blur();
             } else if (e.key === "Escape") {
               e.preventDefault();
+              e.stopPropagation();
+              skipBlurRef.current = true;
               setDraft(String(value));
               e.currentTarget.blur();
             }

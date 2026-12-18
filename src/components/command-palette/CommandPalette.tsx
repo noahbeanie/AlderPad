@@ -667,14 +667,30 @@ export function CommandPalette({
     [displayedNotes, filteredCommands, selectNote, onClose],
   );
 
+  const selectionViaKeyboardRef = useRef(false);
+
   // Reset state when opened
   useEffect(() => {
-    if (open) {
-      setQuery("");
-      setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
+    if (!open) return;
+    setQuery("");
+    setSelectedIndex(0);
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 50);
+    return () => window.clearTimeout(timer);
   }, [open]);
+
+  // Close on Escape even during the initial focus delay or if focus leaves the palette
+  useEffect(() => {
+    if (!open) return;
+    const onWindowKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onWindowKeyDown, true);
+    return () => window.removeEventListener("keydown", onWindowKeyDown, true);
+  }, [open, onClose]);
 
   // Reset selection when items change
   useEffect(() => {
@@ -688,14 +704,14 @@ export function CommandPalette({
     }
   }, [allItems.length, selectedIndex]);
 
-  // Scroll selected item into view
+  // Scroll selected item into view only when navigating via keyboard (not pointer hover)
   useEffect(() => {
-    if (listRef.current) {
-      const selectedItem = listRef.current.querySelector(
-        `[data-index="${selectedIndex}"]`,
-      );
-      selectedItem?.scrollIntoView({ block: "center", behavior: "smooth" });
-    }
+    if (!selectionViaKeyboardRef.current || !listRef.current) return;
+    selectionViaKeyboardRef.current = false;
+    const selectedItem = listRef.current.querySelector(
+      `[data-index="${selectedIndex}"]`,
+    );
+    selectedItem?.scrollIntoView({ block: "nearest" });
   }, [selectedIndex]);
 
   const handleKeyDown = useCallback(
@@ -705,6 +721,7 @@ export function CommandPalette({
           e.preventDefault();
           e.stopPropagation();
           if (allItems.length > 0) {
+            selectionViaKeyboardRef.current = true;
             setSelectedIndex((i) => Math.min(i + 1, allItems.length - 1));
           }
           break;
@@ -712,6 +729,7 @@ export function CommandPalette({
           e.preventDefault();
           e.stopPropagation();
           if (allItems.length > 0) {
+            selectionViaKeyboardRef.current = true;
             setSelectedIndex((i) => Math.max(i - 1, 0));
           }
           break;

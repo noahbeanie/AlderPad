@@ -95,6 +95,7 @@ export function TableOfContents({
       setActiveIndex(current);
     };
 
+    handleScroll();
     container.addEventListener("scroll", handleScroll, { passive: true });
     return () => container.removeEventListener("scroll", handleScroll);
   }, [editor, headings, scrollContainerRef]);

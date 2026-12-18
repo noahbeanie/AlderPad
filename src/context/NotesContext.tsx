@@ -284,14 +284,19 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   }, [selectNote, syncHistoryFlags]);
 
   const reloadCurrentNote = useCallback(async () => {
-    if (!selectedNoteIdRef.current) return;
+    const targetId = selectedNoteIdRef.current;
+    if (!targetId) return;
+    const reqId = ++selectRequestIdRef.current;
     try {
-      const note = await notesService.readNote(selectedNoteIdRef.current);
+      const note = await notesService.readNote(targetId);
+      if (selectRequestIdRef.current !== reqId) return;
       setCurrentNote(note);
       setHasExternalChanges(false);
       setReloadVersion((v) => v + 1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to reload note");
+      if (selectRequestIdRef.current === reqId) {
+        setError(err instanceof Error ? err.message : "Failed to reload note");
+      }
     }
   }, []);
 
@@ -441,11 +446,9 @@ export function NotesProvider({ children }: { children: ReactNode }) {
           }
         }
 
-        // Clear external changes flag - if it was set by our own save, we want to ignore it
-        setHasExternalChanges(false);
-
-        // Only update state if we're still on the same note we started saving
+        // Only update state and clear external changes if we're still on the same note we started saving
         if (selectedNoteIdRef.current === savingNoteId) {
+          setHasExternalChanges(false);
           setCurrentNote(updated);
           setSelectedNoteId(updated.id);
           persistLastNoteId(updated.id);
@@ -822,14 +825,12 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     async (path: string) => {
       try {
         await notesService.deleteFolder(path);
-        // If the selected note was inside the deleted folder, clear selection
-        setSelectedNoteId((prevId) => {
-          if (prevId && prevId.startsWith(path + "/")) {
-            setCurrentNote(null);
-            return null;
-          }
-          return prevId;
-        });
+        // If the selected note was inside the deleted folder, clear selection outside updater
+        if (selectedNoteIdRef.current?.startsWith(path + "/")) {
+          setSelectedNoteId(null);
+          setCurrentNote(null);
+          persistLastNoteId(null);
+        }
         await refreshNotes();
         setSettingsRevision((v) => v + 1);
       } catch (err) {
@@ -839,7 +840,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         throw err instanceof Error ? err : new Error(msg);
       }
     },
-    [refreshNotes]
+    [refreshNotes, persistLastNoteId]
   );
 
   const renameFolderAction = useCallback(
@@ -1035,14 +1036,20 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   // Used when the CLI sets the notes folder and emits an event.
   const syncNotesFolder = useCallback(async (path: string) => {
     try {
+      selectRequestIdRef.current += 1;
+      searchRequestIdRef.current += 1;
       setNotesFolderState(path);
       notesFolderRef.current = path;
       setSelectedNoteId(null);
       setCurrentNote(null);
+      setSearchQuery("");
+      setSearchResults([]);
+      setIsSearching(false);
+      setHasExternalChanges(false);
       const notesList = await notesService.listNotes();
       setNotes(notesList);
       setSettingsRevision((v) => v + 1);
-      await notesService.startFileWatcher();
+      await notesService.startFileWatcher().catch(() => {});
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to sync notes folder"

@@ -9,11 +9,11 @@ import { isMac } from "../../lib/platform";
 import { getErrorMessage } from "../../lib/utils";
 
 function formatShortFolderPath(fullPath: string): string {
-  const normalized = fullPath.replace(/\\/g, "/");
-  const match = normalized.match(/\/(?:home|Users)\/[^/]+\/(.+)$/);
-  if (match) return `~/${match[1]}`;
   const winMatch = fullPath.match(/^[A-Za-z]:\\Users\\[^\\]+\\(.+)$/);
   if (winMatch) return winMatch[1];
+  const normalized = fullPath.replace(/\\/g, "/");
+  const match = normalized.match(/^\/(?:home|Users)\/[^/]+\/(.+)$/);
+  if (match) return `~/${match[1]}`;
   return fullPath;
 }
 
@@ -21,6 +21,7 @@ export function FolderPicker() {
   const { setNotesFolder } = useNotes();
   const { reloadSettings } = useTheme();
   const [isConnecting, setIsConnecting] = useState(false);
+  const [isPicking, setIsPicking] = useState(false);
   const [defaultFolder, setDefaultFolder] = useState<string | null>(null);
 
   useEffect(() => {
@@ -46,6 +47,8 @@ export function FolderPicker() {
   };
 
   const handleSelectFolder = async () => {
+    if (isPicking || isConnecting) return;
+    setIsPicking(true);
     try {
       const selected = await invoke<string | null>("open_folder_dialog", {
         defaultPath: null,
@@ -57,6 +60,8 @@ export function FolderPicker() {
     } catch (err) {
       console.error("Failed to open folder dialog:", err);
       toast.error("Could not open folder picker");
+    } finally {
+      setIsPicking(false);
     }
   };
 
@@ -103,7 +108,7 @@ export function FolderPicker() {
                   variant="primary"
                   onClick={() => void applyFolder(defaultFolder)}
                   size="xl"
-                  disabled={isConnecting}
+                  disabled={isConnecting || isPicking}
                   className="gap-2"
                 >
                   {isConnecting ? (
@@ -122,7 +127,7 @@ export function FolderPicker() {
                   variant="ghost"
                   onClick={handleSelectFolder}
                   size="sm"
-                  disabled={isConnecting}
+                  disabled={isConnecting || isPicking}
                   className="mt-1 text-text-muted hover:text-text"
                 >
                   Choose another folder…
@@ -133,7 +138,7 @@ export function FolderPicker() {
                 variant="primary"
                 onClick={handleSelectFolder}
                 size="xl"
-                disabled={isConnecting}
+                disabled={isConnecting || isPicking}
                 className="gap-2"
               >
                 {isConnecting && (

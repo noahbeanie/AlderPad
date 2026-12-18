@@ -18,6 +18,7 @@ interface PatchNotesModalProps {
 export function PatchNotesModal({ open, onClose }: PatchNotesModalProps) {
   const {
     status,
+    hasAvailableUpdate,
     updateInfo,
     progress,
     fallbackDownloadOnly,
@@ -56,18 +57,28 @@ export function PatchNotesModal({ open, onClose }: PatchNotesModalProps) {
     [onClose],
   );
 
+  const isVisible = open && hasAvailableUpdate && Boolean(updateInfo);
+
   useEffect(() => {
-    if (!open) return;
+    if (!isVisible) return;
     previousFocusRef.current = document.activeElement as HTMLElement | null;
     dialogRef.current?.focus();
-    window.addEventListener("keydown", handleKeyDown);
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      previousFocusRef.current?.focus();
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
     };
-  }, [open, handleKeyDown]);
+  }, [isVisible]);
 
-  if (!open || !updateInfo) return null;
+  useEffect(() => {
+    if (!isVisible) return;
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isVisible, handleKeyDown]);
+
+  if (!isVisible || !updateInfo) return null;
 
   const isBusy = status === "downloading" || status === "installing";
   const releaseDate = formatReleaseDate(updateInfo.date);

@@ -13,7 +13,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
 } from "../icons";
-import { cn, getErrorMessage } from "../../lib/utils";
+import { cn, getErrorMessage, slugifyHeading } from "../../lib/utils";
 
 interface BubbleMenuBarProps {
   editor: TiptapEditor | null;
@@ -129,6 +129,7 @@ export function BubbleMenuBar({ editor, onAddLink }: BubbleMenuBarProps) {
     const selectedText = editor.state.doc.textBetween(from, to, "").trim();
     if (!selectedText) {
       setPos(null);
+      setBlockPickerOpen(false);
       return;
     }
 
@@ -159,6 +160,7 @@ export function BubbleMenuBar({ editor, onAddLink }: BubbleMenuBarProps) {
       setPos({ top, left: clampedLeft, openUpward });
     } catch {
       setPos(null);
+      setBlockPickerOpen(false);
     }
   }, [editor]);
 
@@ -181,9 +183,12 @@ export function BubbleMenuBar({ editor, onAddLink }: BubbleMenuBarProps) {
       }
       updatePosition();
     };
+    let blurTimer: number | null = null;
     const handleBlur = () => {
+      if (blurTimer !== null) window.clearTimeout(blurTimer);
       // Small delay so button clicks on the bubble menu register before hiding
-      setTimeout(() => {
+      blurTimer = window.setTimeout(() => {
+        blurTimer = null;
         if (!editor.isFocused) {
           setPos(null);
           setLinkPopover(null);
@@ -199,6 +204,7 @@ export function BubbleMenuBar({ editor, onAddLink }: BubbleMenuBarProps) {
     window.addEventListener("resize", handleWindowEvent);
 
     return () => {
+      if (blurTimer !== null) window.clearTimeout(blurTimer);
       editor.off("selectionUpdate", handleEditorEvent);
       editor.off("transaction", handleEditorEvent);
       editor.off("blur", handleBlur);
@@ -228,6 +234,24 @@ export function BubbleMenuBar({ editor, onAddLink }: BubbleMenuBarProps) {
   // Compact Link Popover when cursor is on an existing link
   if (linkPopover) {
     const handleOpenLink = () => {
+      if (linkPopover.href.startsWith("#")) {
+        const targetSlug = decodeURIComponent(
+          linkPopover.href.slice(1),
+        ).toLowerCase();
+        if (targetSlug) {
+          const headings = editor.view.dom.querySelectorAll(
+            "h1, h2, h3, h4, h5, h6",
+          );
+          for (const h of headings) {
+            if (slugifyHeading(h.textContent ?? "") === targetSlug) {
+              h.scrollIntoView({ behavior: "smooth", block: "start" });
+              setLinkPopover(null);
+              return;
+            }
+          }
+        }
+        return;
+      }
       if (linkPopover.href.startsWith("assets/")) {
         invoke("open_asset_file", { relativePath: linkPopover.href }).catch(
           (err) => {

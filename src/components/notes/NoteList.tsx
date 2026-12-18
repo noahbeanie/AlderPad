@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { useNotes } from "../../context/NotesContext";
 import { ListItem } from "../ui";
-import { cleanTitle, getErrorMessage } from "../../lib/utils";
+import { cleanTitle, getErrorMessage, joinNotePath } from "../../lib/utils";
 import * as notesService from "../../services/notes";
 import { FolderTreeView } from "./FolderTreeView";
 import { FolderNameDialog } from "./FolderNameDialog";
@@ -168,7 +168,7 @@ const NoteItemWithMenu = memo(function NoteItemWithMenu({
     try {
       const folder = await notesService.getNotesFolder();
       if (folder) {
-        const filepath = `${folder}/${id}.md`;
+        const filepath = joinNotePath(folder, id);
         await invoke("copy_to_clipboard", { text: filepath });
         toast.success("Path copied to clipboard");
       }
@@ -217,7 +217,12 @@ const NoteItemWithMenu = memo(function NoteItemWithMenu({
           </ContextMenu.Item>
           <ContextMenu.Item
             className={menuItemClass}
-            onSelect={() => onDuplicate(id)}
+            onSelect={() =>
+              void Promise.resolve(onDuplicate(id)).catch((err) => {
+                console.error("Failed to duplicate note:", err);
+                toast.error(getErrorMessage(err, "Failed to duplicate note"));
+              })
+            }
           >
             <CopyIcon className="w-4 h-4 stroke-[1.6]" />
             Duplicate

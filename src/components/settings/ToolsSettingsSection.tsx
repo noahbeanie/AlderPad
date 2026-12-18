@@ -20,6 +20,7 @@ type CliState = {
 };
 
 type CliAction =
+  | { type: "loading" }
   | { type: "loaded"; status: CliStatus }
   | { type: "error" }
   | { type: "operating" }
@@ -35,6 +36,8 @@ const cliInitialState: CliState = {
 
 function cliReducer(state: CliState, action: CliAction): CliState {
   switch (action.type) {
+    case "loading":
+      return { ...state, loaded: false, error: false };
     case "loaded":
       return { ...state, status: action.status, loaded: true, error: false };
     case "error":
@@ -71,6 +74,7 @@ export function ToolsSettingsSection() {
   const [cli, dispatchCli] = useReducer(cliReducer, cliInitialState);
 
   const loadStatus = useCallback(() => {
+    dispatchCli({ type: "loading" });
     cliService
       .getCliStatus()
       .then((status) => dispatchCli({ type: "loaded", status }))

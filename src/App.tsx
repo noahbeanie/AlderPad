@@ -83,6 +83,8 @@ function AppContent() {
   const [editingTemplate, setEditingTemplate] = useState<NoteTemplate | null>(
     null,
   );
+  const editingTemplateRef = useRef<NoteTemplate | null>(editingTemplate);
+  editingTemplateRef.current = editingTemplate;
   const [templatesVersion, setTemplatesVersion] = useState(0);
   const prevSelectedNoteIdRef = useRef<string | null>(selectedNoteId);
 
@@ -110,16 +112,19 @@ function AppContent() {
           content,
           editingTemplate.id,
         );
+        editingTemplateRef.current = saved;
         setEditingTemplate(saved);
         setTemplatesVersion((v) => v + 1);
       },
       rename: async (newName: string) => {
+        const latest = editingTemplateRef.current ?? editingTemplate;
         try {
           const saved = await saveTemplate(
             newName,
-            editingTemplate.content,
-            editingTemplate.id,
+            latest.content,
+            latest.id,
           );
+          editingTemplateRef.current = saved;
           setEditingTemplate(saved);
           setTemplatesVersion((v) => v + 1);
           toast.success(`Template renamed to "${saved.name}"`);
@@ -127,6 +132,7 @@ function AppContent() {
           toast.error(
             typeof err === "string" ? err : "Failed to rename template",
           );
+          throw err;
         }
       },
       onDone: () => {
@@ -145,7 +151,19 @@ function AppContent() {
   sidebarVisibleRef.current = sidebarVisible;
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
+  const focusModeRef = useRef(focusMode);
+  focusModeRef.current = focusMode;
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const editorRef = useRef<TiptapEditor | null>(null);
+
+  // Exit focus mode automatically if the active note is cleared (e.g. deleted)
+  useEffect(() => {
+    if (!selectedNoteId && focusModeRef.current) {
+      setFocusMode(false);
+      setSidebarVisible(sidebarBeforeFocusRef.current);
+    }
+  }, [selectedNoteId]);
 
   // Listen for set-notes-folder event from CLI (alderpad .)
   // Placed here in AppContent where both NotesContext and ThemeContext are available
@@ -153,6 +171,11 @@ function AppContent() {
     let cancelled = false;
     let unlisten: (() => void) | undefined;
     listen<string>("set-notes-folder", async (event) => {
+      setEditingTemplate(null);
+      if (focusModeRef.current) {
+        setFocusMode(false);
+        setSidebarVisible(sidebarBeforeFocusRef.current);
+      }
       await syncNotesFolder(event.payload);
       await reloadSettings();
     }).then((fn) => {
@@ -180,20 +203,24 @@ function AppContent() {
   }, []);
 
   const toggleFocusMode = useCallback(() => {
-    setFocusMode((prev) => {
-      // Don't enter focus mode without a selected note
-      if (!prev && !selectedNoteId) return prev;
-      if (!prev) {
-        sidebarBeforeFocusRef.current = sidebarVisibleRef.current;
-      } else {
-        setSidebarVisible(sidebarBeforeFocusRef.current);
-      }
-      return !prev;
-    });
+    const currentlyFocused = focusModeRef.current;
+    // Don't enter focus mode without a selected note
+    if (!currentlyFocused && !selectedNoteId) return;
+    if (!currentlyFocused) {
+      sidebarBeforeFocusRef.current = sidebarVisibleRef.current;
+      setFocusMode(true);
+    } else {
+      setFocusMode(false);
+      setSidebarVisible(sidebarBeforeFocusRef.current);
+    }
   }, [selectedNoteId]);
 
   const toggleSettings = useCallback(() => {
     setSettingsInitialTab(undefined);
+    setPaletteOpen(false);
+    setSearchOpen(false);
+    setTemplatesOpen(false);
+    setShortcutsOpen(false);
     setView((prev) => (prev === "settings" ? "notes" : "settings"));
   }, []);
 
@@ -214,6 +241,7 @@ function AppContent() {
   // Global keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isLoading || !notesFolder) return;
       // Never fire global shortcuts while the user is recording a custom shortcut
       if (document.querySelector("[data-shortcut-recording='true']")) {
         return;
@@ -258,8 +286,9 @@ function AppContent() {
       // Zoom in (works everywhere, including settings)
       if (matchesShortcut(e, getShortcut("zoomIn"))) {
         e.preventDefault();
-        setInterfaceZoom((prev) => prev + 0.05);
         const newZoom = Math.round(Math.min(interfaceZoomRef.current + 0.05, 1.5) * 20) / 20;
+        interfaceZoomRef.current = newZoom;
+        setInterfaceZoom(newZoom);
         toast(`Zoom ${Math.round(newZoom * 100)}%`, { id: "zoom", duration: 1500 });
         return;
       }
@@ -267,8 +296,9 @@ function AppContent() {
       // Zoom out (works everywhere, including settings)
       if (matchesShortcut(e, getShortcut("zoomOut"))) {
         e.preventDefault();
-        setInterfaceZoom((prev) => prev - 0.05);
         const newZoom = Math.round(Math.max(interfaceZoomRef.current - 0.05, 0.7) * 20) / 20;
+        interfaceZoomRef.current = newZoom;
+        setInterfaceZoom(newZoom);
         toast(`Zoom ${Math.round(newZoom * 100)}%`, { id: "zoom", duration: 1500 });
         return;
       }
@@ -276,6 +306,7 @@ function AppContent() {
       // Reset zoom (works everywhere, including settings)
       if (matchesShortcut(e, getShortcut("zoomReset"))) {
         e.preventDefault();
+        interfaceZoomRef.current = 1.0;
         setInterfaceZoom(1.0);
         toast("Zoom 100%", { id: "zoom", duration: 1500 });
         return;
@@ -312,8 +343,16 @@ function AppContent() {
         return;
       }
 
-      // Escape exits focus mode when not in editor
-      if (e.key === "Escape" && focusMode && !isInEditor) {
+      // Escape exits focus mode when not in editor or an input
+      const isInSourceEditor = !!target.closest("[data-source-editor]");
+      if (
+        e.key === "Escape" &&
+        focusMode &&
+        !isInEditor &&
+        !isInSourceEditor &&
+        !isInInput &&
+        !e.defaultPrevented
+      ) {
         e.preventDefault();
         toggleFocusMode();
         return;
@@ -503,6 +542,8 @@ function AppContent() {
       window.removeEventListener("mouseup", handleMouseUp);
     };
   }, [
+    isLoading,
+    notesFolder,
     createNote,
     openDailyNote,
     duplicateNote,
@@ -529,8 +570,10 @@ function AppContent() {
     setPaletteOpen(false);
     requestAnimationFrame(() => {
       if (
+        viewRef.current === "notes" &&
         currentNoteRef.current &&
-        !document.querySelector('[role="dialog"]')
+        !editorRef.current?.isDestroyed &&
+        !document.querySelector('[role="dialog"], [role="menu"], [data-radix-menu-content]')
       ) {
         editorRef.current?.commands.focus();
       }
@@ -579,7 +622,7 @@ function AppContent() {
                     ? `${isMac ? SIDEBAR_RAIL_MAC_PX : SIDEBAR_RAIL_PX}px`
                     : `var(--sidebar-width, ${SIDEBAR_DEFAULT_PX}px)`,
               }}
-              className={`relative shrink-0 transition-[width,opacity,transform] duration-200 ease-out overflow-hidden ${focusMode ? "opacity-0 -translate-x-4 pointer-events-none" : "opacity-100 translate-x-0"}`}
+              className={`relative shrink-0 transition-[width,opacity,transform] duration-200 ease-out overflow-hidden ${focusMode ? "opacity-0 -translate-x-4 pointer-events-none" : "max-w-[calc(100vw-240px)] opacity-100 translate-x-0"}`}
             >
               <Sidebar
                 collapsed={!sidebarVisible}
@@ -692,7 +735,7 @@ function App() {
         <ThemeProvider>
           <WindowCloseShortcut />
           <Toaster />
-          <TooltipProvider>
+          <TooltipProvider delayDuration={250} skipDelayDuration={250} disableHoverableContent>
             <Suspense
               fallback={<div className="h-full w-full bg-bg" />}
             >
@@ -710,7 +753,7 @@ function App() {
       <ThemeProvider>
         <WindowCloseShortcut />
         <Toaster />
-        <TooltipProvider>
+        <TooltipProvider delayDuration={250} skipDelayDuration={250} disableHoverableContent>
           <UpdateProvider>
             <NotesProvider>
               <AppContent />

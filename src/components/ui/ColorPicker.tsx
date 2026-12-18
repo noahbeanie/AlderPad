@@ -54,13 +54,14 @@ function parseColor(cssColor: string): RgbaColor {
   ctx.fillStyle = cssColor;
   const normalized = ctx.fillStyle;
   if (normalized.startsWith("#")) return parseColor(normalized);
-  const match = normalized.match(/(\d+)/g);
+  const match = normalized.match(/[\d.]+/g);
   if (match && match.length >= 3) {
+    const rawAlpha = match.length >= 4 ? parseFloat(match[3]) : 1;
     return {
       r: Number(match[0]),
       g: Number(match[1]),
       b: Number(match[2]),
-      a: 1,
+      a: Number.isFinite(rawAlpha) ? Math.min(Math.max(rawAlpha, 0), 1) : 1,
     };
   }
   return { r: 0, g: 0, b: 0, a: 1 };
@@ -109,6 +110,7 @@ export function ColorPicker({
   const [isOpen, setIsOpen] = useState(false);
   const [openUpward, setOpenUpward] = useState(false);
   const [hexDraft, setHexDraft] = useState("");
+  const [opacityDraft, setOpacityDraft] = useState("100");
   const popoverRef = useRef<HTMLDivElement>(null);
   const swatchRef = useRef<HTMLButtonElement>(null);
 
@@ -116,10 +118,14 @@ export function ColorPicker({
   const parsedDefault = useMemo(() => parseColor(defaultColor), [defaultColor]);
   const isCustom = !colorsEqual(parsed, parsedDefault);
 
-  // Sync hex draft from parsed color (when color changes externally)
+  // Sync hex and opacity drafts when color changes externally or popover toggles
   useEffect(() => {
     setHexDraft(rgbaToHex(parsed).toUpperCase());
-  }, [parsed.r, parsed.g, parsed.b]);
+  }, [parsed.r, parsed.g, parsed.b, isOpen]);
+
+  useEffect(() => {
+    setOpacityDraft(String(Math.round(parsed.a * 100)));
+  }, [parsed.a, isOpen]);
 
   // Close on outside click or Escape
   useEffect(() => {
@@ -182,15 +188,26 @@ export function ColorPicker({
     [onChange, parsed.a],
   );
 
+  const handleHexBlur = useCallback(() => {
+    setHexDraft(rgbaToHex(parsed).toUpperCase());
+  }, [parsed]);
+
   const handleOpacityInput = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const val = parseInt(e.target.value, 10);
+      const raw = e.target.value.replace(/[^0-9]/g, "").slice(0, 3);
+      setOpacityDraft(raw);
+      if (raw === "") return;
+      const val = parseInt(raw, 10);
       if (!Number.isFinite(val)) return;
       const clamped = Math.min(Math.max(val, 0), 100);
       onChange(rgbaToString({ ...parsed, a: clamped / 100 }));
     },
     [onChange, parsed],
   );
+
+  const handleOpacityBlur = useCallback(() => {
+    setOpacityDraft(String(Math.round(parsed.a * 100)));
+  }, [parsed.a]);
 
   return (
     <div className="relative">
@@ -237,6 +254,7 @@ export function ColorPicker({
                 type="text"
                 value={hexDraft}
                 onChange={handleHexInput}
+                onBlur={handleHexBlur}
                 className="w-full h-8 rounded-md border border-border bg-bg pl-5 pr-2 text-sm text-text font-mono uppercase focus:outline-none focus:border-accent"
                 maxLength={6}
                 spellCheck={false}
@@ -244,11 +262,11 @@ export function ColorPicker({
             </div>
             <div className="relative w-16">
               <input
-                type="number"
-                min="0"
-                max="100"
-                value={Math.round(parsed.a * 100)}
+                type="text"
+                inputMode="numeric"
+                value={opacityDraft}
                 onChange={handleOpacityInput}
+                onBlur={handleOpacityBlur}
                 className="w-full h-8 rounded-md border border-border bg-bg pl-2 pr-6 text-sm text-text font-mono text-center focus:outline-none focus:border-accent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
               />
               <span className="absolute right-2 top-1/2 -translate-y-1/2 text-sm text-text-muted font-mono">

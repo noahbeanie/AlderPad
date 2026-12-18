@@ -87,14 +87,30 @@ function ResizableImageView({
     };
   }, [src, notesFolder]);
 
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+    };
+  }, []);
+
   const handleResizeMouseDown = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
+      dragCleanupRef.current?.();
       const startX = e.clientX;
       const startWidth =
         imgRef.current?.getBoundingClientRect().width ??
         (typeof width === "number" ? width : 480);
+
+      const cleanup = () => {
+        document.removeEventListener("mousemove", handleMouseMove);
+        document.removeEventListener("mouseup", handleMouseUp);
+        window.removeEventListener("blur", handleBlur);
+        dragCleanupRef.current = null;
+      };
 
       const handleMouseMove = (moveEvent: MouseEvent) => {
         const delta = moveEvent.clientX - startX;
@@ -103,16 +119,22 @@ function ResizableImageView({
       };
 
       const handleMouseUp = (upEvent: MouseEvent) => {
-        document.removeEventListener("mousemove", handleMouseMove);
-        document.removeEventListener("mouseup", handleMouseUp);
+        cleanup();
         const delta = upEvent.clientX - startX;
         const finalWidth = Math.max(120, Math.round(startWidth + delta));
         setResizingWidth(null);
         updateAttributes({ width: finalWidth });
       };
 
+      const handleBlur = () => {
+        cleanup();
+        setResizingWidth(null);
+      };
+
+      dragCleanupRef.current = cleanup;
       document.addEventListener("mousemove", handleMouseMove);
       document.addEventListener("mouseup", handleMouseUp);
+      window.addEventListener("blur", handleBlur);
     },
     [width, updateAttributes],
   );
@@ -156,8 +178,8 @@ function ResizableImageView({
           contentEditable={false}
           onMouseDown={handleResizeMouseDown}
           title="Drag to resize image"
-          className={`alderpad-block-remove transition-opacity absolute top-1/2 -translate-y-1/2 right-1.5 w-1.5 h-10 rounded-full bg-text/60 hover:bg-accent cursor-ew-resize shadow-sm ${
-            resizingWidth !== null ? "opacity-100 bg-accent" : "opacity-0 group-hover:opacity-100"
+          className={`alderpad-block-remove transition-opacity absolute top-1/2 -translate-y-1/2 right-1.5 w-1.5 h-10 rounded-full hover:bg-accent cursor-ew-resize shadow-sm ${
+            resizingWidth !== null ? "opacity-100 bg-accent" : "opacity-0 group-hover:opacity-100 bg-text/60"
           }`}
         />
       )}

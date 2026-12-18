@@ -2,6 +2,14 @@
 
 All notable changes to AlderPad are documented in this file.
 
+## [0.1.10] - 2026-12-18
+
+- **Fixed lingering tooltips & animations:** Disabled hoverable-content grace polygons on tooltips, added `pointer-events-none`, and removed exit delay so moving between adjacent toolbar buttons dismisses the previous tooltip immediately. Converted enter/exit/slide animation classes to Tailwind v4 `@utility` rules so `data-state` and `data-side` transitions compile properly across tooltips and dialogs.
+- **Fixed `Escape` & `Enter` input bugs:** Pressing `Escape` in **Default Note Name**, template rename, font-size/line-height steppers, and custom page width now properly cancels and reverts instead of saving on blur; pressing `Enter` no longer double-saves.
+- **Sidebar & folder tree fixes:** Fixed hover actions (`Pin` / `+`) sticking open after clicking a row or closing a context menu, prevented arrow keys inside open dropdown/context menus from switching notes behind them, automatically expanded collapsed folders when creating a new note from their menu, clamped sidebar width to the window width, fixed Windows path formatting (`Copy Path` and `FolderPicker`), and prevented duplicate folder picker dialogs.
+- **Editor & popover fixes:** Cancelled pending rich-editor autosaves when switching into Source Mode, dismissed lingering Link/Emoji popups on note switch or Source Mode, made faded Focus Mode header buttons `inert` (no longer tabbable), wrapped disabled tooltip buttons so tooltips remain readable (Outline in source mode, collapsed update spinner), fixed `#heading` links in the bubble menu, stopped `/` from triggering inside inline code, and fixed `ResizableImage` drag cleanup, `ToggleBlock` duplicate commits, `TableOfContents` initial highlight, and `EditorWidthHandle` stale drops.
+- **Modals, Settings & Print fixes:** Stopped the Command Palette from smooth-scrolling hovered items under the cursor and ensured `Escape` closes it from anywhere; prevented Search from creating a note on `Enter` when a search errored; eliminated modal focus bouncing on re-renders and download progress ticks; guarded `NotesContext` reload/save/delete races and `ThemeContext` zoom persistence; fixed 4 Print/PDF bugs (clipped tables, dark-mode checkmark contrast, hidden search toolbar/template banner, and code backgrounds inside callouts).
+
 ## [0.1.9] - 2026-12-18
 
 - **Fixed folder-qualified & aliased `[[wikilinks]]`:** Links like `[[Getting Started/Editor & Formatting]]`, `[[Meetings/1-1 with Maya|Maya]]`, and `[[Note#Section]]` now resolve properly and display clean labels instead of raw folder paths or `|alias` syntax. Clicking an unresolved folder-qualified link creates the new note inside that folder, and autocomplete searches both titles and folder paths (automatically using the folder path when two notes share a title).

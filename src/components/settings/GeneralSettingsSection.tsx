@@ -48,6 +48,7 @@ export function GeneralSettingsSection({
 
   const [noteTemplate, setNoteTemplate] = useState<string>("Untitled");
   const savedTemplateRef = useRef<string>("Untitled");
+  const skipBlurSaveRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const [previewNoteName, setPreviewNoteName] = useState<string>("Untitled");
 
@@ -263,13 +264,21 @@ export function GeneralSettingsSection({
               value={noteTemplate}
               disabled={!notesFolder}
               onChange={(e) => setNoteTemplate(e.target.value)}
-              onBlur={() => void saveDefaultNoteName(noteTemplate)}
+              onBlur={() => {
+                if (skipBlurSaveRef.current) {
+                  skipBlurSaveRef.current = false;
+                  return;
+                }
+                void saveDefaultNoteName(noteTemplate);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
                   e.currentTarget.blur();
                 } else if (e.key === "Escape") {
                   e.preventDefault();
+                  e.stopPropagation();
+                  skipBlurSaveRef.current = true;
                   setNoteTemplate(savedTemplateRef.current);
                   e.currentTarget.blur();
                 }

@@ -303,6 +303,7 @@ export function Editor({
   const [templateNameDraft, setTemplateNameDraft] = useState(
     templateMode?.name ?? "",
   );
+  const skipTemplateBlurRef = useRef(false);
 
   const templateModifiedRef = useRef<number>(Math.floor(Date.now() / 1000));
   useEffect(() => {
@@ -684,6 +685,7 @@ export function Editor({
     const handleOpenMoveMenu = () => {
       if (
         !previewMode &&
+        !templateMode &&
         notesCtxRef.current &&
         currentNoteIdRef.current &&
         settings?.foldersEnabled !== false
@@ -694,7 +696,7 @@ export function Editor({
     window.addEventListener("open-move-note-menu", handleOpenMoveMenu);
     return () =>
       window.removeEventListener("open-move-note-menu", handleOpenMoveMenu);
-  }, [previewMode, settings?.foldersEnabled]);
+  }, [previewMode, templateMode, settings?.foldersEnabled]);
 
   const handleMoveCurrentNote = useCallback(
     async (targetFolder: string) => {
@@ -1164,9 +1166,12 @@ export function Editor({
   // Track reloadVersion to detect manual refreshes
   const lastReloadVersionRef = useRef(0);
 
-  // Notify parent component when editor is ready
+  // Notify parent component when editor is ready (and clear on unmount)
   useEffect(() => {
     onEditorReady?.(editor);
+    return () => {
+      onEditorReady?.(null);
+    };
   }, [editor, onEditorReady]);
 
   // Sync notes list into editor storage for wikilink autocomplete & resolved/unresolved decorations
@@ -1505,6 +1510,16 @@ export function Editor({
       return;
     }
 
+    // Dismiss any lingering LinkEditor / EmojiPicker tippy popups on note switch
+    if (linkPopupRef.current) {
+      linkPopupRef.current.destroy();
+      linkPopupRef.current = null;
+    }
+    if (emojiPopupRef.current) {
+      emojiPopupRef.current.destroy();
+      emojiPopupRef.current = null;
+    }
+
     const isNewNote = loadedNoteIdRef.current === null;
     const wasEmpty = !isNewNote && currentNote.content?.trim() === "";
     const loadingNoteId = currentNote.id;
@@ -1791,10 +1806,12 @@ export function Editor({
           },
         ],
       },
-      onClickOutside: (instance) => {
+      onClickOutside: (instance, event) => {
         instance.destroy();
         linkPopupRef.current = null;
-        editor.commands.focus();
+        if ((event.target as HTMLElement | null)?.closest(".ProseMirror")) {
+          editor.commands.focus();
+        }
       },
       onDestroy: () => {
         component.destroy();
@@ -1926,10 +1943,12 @@ export function Editor({
           },
         ],
       },
-      onClickOutside: (instance) => {
+      onClickOutside: (instance, event) => {
         instance.destroy();
         emojiPopupRef.current = null;
-        editor.commands.focus();
+        if ((event.target as HTMLElement | null)?.closest(".ProseMirror")) {
+          editor.commands.focus();
+        }
       },
       onDestroy: () => {
         component.destroy();
@@ -1978,7 +1997,7 @@ export function Editor({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (document.querySelector("[data-shortcut-recording='true']")) return;
-      if (matchesShortcut(e, getShortcut("copyExport"))) {
+      if (matchesShortcut(e, getShortcut("copyExport")) && currentNoteIdRef.current) {
         e.preventDefault();
         setCopyMenuOpen(true);
       }
@@ -2204,6 +2223,20 @@ export function Editor({
 
     if (!sourceMode) {
       // === Entering source mode (TipTap → textarea) ===
+      // Cancel any pending WYSIWYG autosave so it cannot overwrite edits made in Source Mode
+      if (saveTimeoutRef.current) {
+        clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = null;
+      }
+      needsSaveRef.current = false;
+      if (linkPopupRef.current) {
+        linkPopupRef.current.destroy();
+        linkPopupRef.current = null;
+      }
+      if (emojiPopupRef.current) {
+        emojiPopupRef.current.destroy();
+        emojiPopupRef.current = null;
+      }
       const md = getMarkdown(editor);
 
       // Find which top-level block is at the viewport top
@@ -2678,6 +2711,8 @@ export function Editor({
           </Tooltip>
         )}
         <div
+          inert={Boolean(focusMode)}
+          aria-hidden={Boolean(focusMode) || undefined}
           className={`titlebar-no-drag flex items-center gap-2 min-w-0 transition-opacity duration-400 ${needsSidebarDelay ? "delay-200" : ""} ${focusMode ? "opacity-0 pointer-events-none" : "opacity-100"}`}
         >
           {!isSpecialMode && notesCtx && (
@@ -2813,6 +2848,8 @@ export function Editor({
           </Tooltip>
         </div>
         <div
+          inert={Boolean(focusMode)}
+          aria-hidden={Boolean(focusMode) || undefined}
           className={`titlebar-no-drag flex items-center gap-0.5 shrink-0 transition-opacity duration-400 ${needsSidebarDelay ? "delay-200" : ""} ${focusMode ? "opacity-0 pointer-events-none" : "opacity-100"}`}
         >
           {hasExternalChanges ? (
@@ -2901,18 +2938,19 @@ export function Editor({
                     : "Show outline"
               }
             >
-              <IconButton
-                aria-label={tocOpen ? "Hide outline" : "Show outline"}
-                aria-pressed={!sourceMode && tocOpen}
-                disabled={sourceMode}
-                onClick={toggleToc}
-                className={cn(
-                  "hidden lg:flex",
-                  !sourceMode && tocOpen && "bg-bg-muted text-accent",
-                )}
-              >
-                <ListIcon className="w-4.25 h-4.25 stroke-[1.6]" />
-              </IconButton>
+              <span className="hidden lg:inline-flex">
+                <IconButton
+                  aria-label={tocOpen ? "Hide outline" : "Show outline"}
+                  aria-pressed={!sourceMode && tocOpen}
+                  disabled={sourceMode}
+                  onClick={toggleToc}
+                  className={cn(
+                    !sourceMode && tocOpen && "bg-bg-muted text-accent",
+                  )}
+                >
+                  <ListIcon className="w-4.25 h-4.25 stroke-[1.6]" />
+                </IconButton>
+              </span>
             </Tooltip>
           )}
           {!isSpecialMode && currentNote && onToggleFocusMode && (
@@ -3048,7 +3086,7 @@ export function Editor({
 
       {/* Quiet banner when editing a reusable template */}
       {templateMode && (
-        <div className="shrink-0 bg-accent/10 border-b border-accent/20 px-4 py-2 flex items-center justify-between gap-3">
+        <div className="alderpad-template-banner shrink-0 bg-accent/10 border-b border-accent/20 px-4 py-2 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="text-[11px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-accent/15 text-accent shrink-0">
               Template
@@ -3058,6 +3096,10 @@ export function Editor({
               value={templateNameDraft}
               onChange={(e) => setTemplateNameDraft(e.target.value)}
               onBlur={async () => {
+                if (skipTemplateBlurRef.current) {
+                  skipTemplateBlurRef.current = false;
+                  return;
+                }
                 const trimmed = templateNameDraft.trim();
                 if (trimmed && trimmed !== templateMode.name) {
                   try {
@@ -3075,6 +3117,9 @@ export function Editor({
                   e.preventDefault();
                   (e.target as HTMLInputElement).blur();
                 } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  skipTemplateBlurRef.current = true;
                   setTemplateNameDraft(templateMode.name);
                   (e.target as HTMLInputElement).blur();
                 }

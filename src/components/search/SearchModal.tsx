@@ -162,6 +162,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
     }
 
     setIsSearching(true);
+    setResults(null);
     setSearchError(false);
     const timer = window.setTimeout(async () => {
       try {
@@ -278,7 +279,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
         const item = items[selectedIndex];
         if (item) {
           void handleOpenNote(item.id, e.metaKey || e.ctrlKey);
-        } else if (trimmedQuery && !isSearching) {
+        } else if (trimmedQuery && !isSearching && !searchError) {
           void handleCreateFromQuery();
         }
       }
@@ -288,6 +289,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
       selectedIndex,
       trimmedQuery,
       isSearching,
+      searchError,
       onClose,
       handleOpenNote,
       handleCreateFromQuery,

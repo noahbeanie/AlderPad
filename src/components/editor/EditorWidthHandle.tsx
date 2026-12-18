@@ -110,12 +110,20 @@ export function EditorWidthHandles({ containerRef }: EditorWidthHandlesProps) {
     [containerRef, getCurrentEditorWidth],
   );
 
+  const dragMetaRef = useRef<{
+    width: number;
+    snapped: EditorWidth | null;
+    didMove: boolean;
+  }>({ width: 0, snapped: null, didMove: false });
+
   const handlePointerMove = useCallback(
     (e: React.PointerEvent) => {
       if (!dragState.current) return;
       const { startX, initialWidth, side, containerWidth } = dragState.current;
 
       const delta = e.clientX - startX;
+      if (!dragMetaRef.current.didMove && Math.abs(delta) < 3) return;
+      dragMetaRef.current.didMove = true;
       const newWidth =
         side === "right" ? initialWidth + delta * 2 : initialWidth - delta * 2;
 
@@ -135,6 +143,8 @@ export function EditorWidthHandles({ containerRef }: EditorWidthHandlesProps) {
         }
       }
 
+      dragMetaRef.current.width = finalWidth;
+      dragMetaRef.current.snapped = snapped;
       setSnappedPreset(snapped);
       setDragWidth(finalWidth);
       setEditorMaxWidthLive(`${finalWidth}px`);
@@ -148,18 +158,24 @@ export function EditorWidthHandles({ containerRef }: EditorWidthHandlesProps) {
   const handlePointerUp = useCallback(
     (e: React.PointerEvent) => {
       if (!dragState.current) return;
-      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+      const el = e.currentTarget as HTMLElement;
+      if (el.hasPointerCapture(e.pointerId)) {
+        el.releasePointerCapture(e.pointerId);
+      }
 
-      if (snappedPreset) {
-        setEditorWidth(snappedPreset);
-      } else {
-        setCustomEditorWidthPx(Math.round(dragWidth));
+      if (dragMetaRef.current.didMove) {
+        if (dragMetaRef.current.snapped) {
+          setEditorWidth(dragMetaRef.current.snapped);
+        } else {
+          setCustomEditorWidthPx(Math.round(dragMetaRef.current.width));
+        }
       }
 
       dragState.current = null;
+      dragMetaRef.current.didMove = false;
       setIsDragging(false);
     },
-    [snappedPreset, dragWidth, setEditorWidth, setCustomEditorWidthPx],
+    [setEditorWidth, setCustomEditorWidthPx],
   );
 
   const handlePointerCancel = useCallback(() => {

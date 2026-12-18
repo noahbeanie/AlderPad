@@ -81,3 +81,12 @@ export function formatCompactAge(
   const years = Math.floor(days / 365);
   return `${years}y`;
 }
+
+/** Join a notes folder root and a slash-separated note ID using the folder's path separator. */
+export function joinNotePath(folder: string, noteId: string): string {
+  const isWin = folder.includes("\\") || /^[A-Za-z]:/.test(folder);
+  const sep = isWin ? "\\" : "/";
+  const cleanFolder = folder.replace(/[/\\]+$/, "");
+  const cleanId = noteId.replace(/^\/+/, "").replace(/\//g, sep);
+  return `${cleanFolder}${sep}${cleanId}.md`;
+}

@@ -104,6 +104,14 @@ export function Sidebar({
 
   useEffect(() => clearHoverExpandTimer, [clearHoverExpandTimer]);
 
+  // Reset transient drag state if sidebar collapses mid-drag
+  useEffect(() => {
+    if (!collapsed) return;
+    clearHoverExpandTimer();
+    setDragLabel(null);
+    setDragCount(1);
+  }, [collapsed, clearHoverExpandTimer]);
+
   // dnd-kit: pointer-first collision detection so dropping onto any folder or subfolder
   // lands accurately on the exact item under the cursor instead of being hijacked by nearby centers
   const sensors = useSensors(
@@ -161,12 +169,12 @@ export function Sidebar({
       setDragType("note");
       setDragLabel(cleanTitle(found?.title || leaf));
 
-      // Multi-select: if dragged note is in selection, drag all; otherwise reset
+      // Multi-select: only keep multiSelectedNoteIds when dragging an active multi-selection
       const selected = multiSelectedRef.current!;
       if (selected.has(noteId) && selected.size > 1) {
         setDragCount(selected.size);
       } else {
-        setMultiSelectedNoteIds(new Set([noteId]));
+        setMultiSelectedNoteIds(new Set());
         setDragCount(1);
       }
     } else if (data?.type === "folder") {
@@ -584,23 +592,25 @@ export function Sidebar({
                 }
                 side="right"
               >
-                <button
-                  type="button"
-                  disabled={
-                    updateStatus === "downloading" ||
-                    updateStatus === "installing"
-                  }
-                  onClick={() => void triggerUpdate()}
-                  aria-label={`Update to AlderPad v${updateInfo.version}`}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center bg-accent/12 text-accent border border-accent/25 hover:bg-accent/20 transition-colors cursor-pointer disabled:cursor-default"
-                >
-                  {updateStatus === "downloading" ||
-                  updateStatus === "installing" ? (
-                    <SpinnerIcon className="w-4 h-4 stroke-[1.7] animate-spin" />
-                  ) : (
-                    <DownloadIcon className="w-4 h-4 stroke-[1.7]" />
-                  )}
-                </button>
+                <span className="inline-flex">
+                  <button
+                    type="button"
+                    disabled={
+                      updateStatus === "downloading" ||
+                      updateStatus === "installing"
+                    }
+                    onClick={() => void triggerUpdate()}
+                    aria-label={`Update to AlderPad v${updateInfo.version}`}
+                    className="w-8 h-8 rounded-lg flex items-center justify-center bg-accent/12 text-accent border border-accent/25 hover:bg-accent/20 transition-colors cursor-pointer disabled:cursor-default"
+                  >
+                    {updateStatus === "downloading" ||
+                    updateStatus === "installing" ? (
+                      <SpinnerIcon className="w-4 h-4 stroke-[1.7] animate-spin" />
+                    ) : (
+                      <DownloadIcon className="w-4 h-4 stroke-[1.7]" />
+                    )}
+                  </button>
+                </span>
               </Tooltip>
             )}
           <Tooltip
@@ -618,7 +628,10 @@ export function Sidebar({
               className="relative w-8 h-8 rounded-lg flex items-center justify-center text-text-muted hover:text-text hover:bg-bg-muted transition-colors cursor-pointer"
             >
               <SettingsIcon className="w-4.25 h-4.25 stroke-[1.5]" />
-              {hasAvailableUpdate && isBannerDismissed && (
+              {hasAvailableUpdate &&
+                isBannerDismissed &&
+                updateStatus !== "downloading" &&
+                updateStatus !== "installing" && (
                 <span
                   className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-accent ring-2 ring-bg-secondary"
                   aria-hidden="true"
@@ -642,6 +655,7 @@ export function Sidebar({
       onDragCancel={() => {
         clearHoverExpandTimer();
         setDragLabel(null);
+        setDragCount(1);
       }}
     >
     <div className="relative w-full h-full bg-bg-secondary border-r border-border flex flex-col select-none">

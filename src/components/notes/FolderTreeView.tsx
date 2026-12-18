@@ -16,7 +16,7 @@ import {
   type TreeItem,
 } from "../../lib/folderTree";
 import { FolderNameDialog } from "./FolderNameDialog";
-import { cleanTitle, formatCompactAge, getErrorMessage } from "../../lib/utils";
+import { cleanTitle, formatCompactAge, getErrorMessage, joinNotePath } from "../../lib/utils";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -223,7 +223,7 @@ const FileItem = memo(function FileItem({
     try {
       const folder = await notesService.getNotesFolder();
       if (folder) {
-        await invoke("copy_to_clipboard", { text: `${folder}/${note.id}.md` });
+        await invoke("copy_to_clipboard", { text: joinNotePath(folder, note.id) });
         toast.success("Path copied to clipboard");
       }
     } catch (error) {
@@ -352,7 +352,7 @@ const FileItem = memo(function FileItem({
                     ? "pr-0.5"
                     : menuOpen
                       ? "hidden"
-                      : "min-w-6 flex items-center justify-end pr-0.5 group-hover/note:hidden group-focus-within/note:hidden"
+                      : "min-w-6 flex items-center justify-end pr-0.5 group-hover/note:hidden group-has-[:focus-visible]/note:hidden"
                 }`}
               >
                 {formatCompactAge(note.modified, nowMs)}
@@ -368,7 +368,7 @@ const FileItem = memo(function FileItem({
                   ? "flex text-accent/80 group-hover/note:text-accent hover:bg-bg-emphasis"
                   : menuOpen
                     ? "flex text-text-muted hover:text-text hover:bg-bg-emphasis"
-                    : "hidden group-hover/note:flex group-focus-within/note:flex text-text-muted hover:text-text hover:bg-bg-emphasis"
+                    : "hidden group-hover/note:flex group-has-[:focus-visible]/note:flex text-text-muted hover:text-text hover:bg-bg-emphasis"
               }`}
             >
               <PinIcon
@@ -475,7 +475,10 @@ const FileItem = memo(function FileItem({
 
       {/* Full right-click context menu */}
       <ContextMenu.Portal>
-        <ContextMenu.Content className={menuContentClass}>
+        <ContextMenu.Content
+          className={menuContentClass}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+        >
           <ContextMenu.Item
             className={menuItemClass}
             onSelect={() => void handlePinToggle()}
@@ -729,7 +732,7 @@ const FolderItemComponent = memo(function FolderItem({
                   className={`w-6 h-6 items-center justify-center text-[11px] text-text-muted/55 tabular-nums ${
                     menuOpen
                       ? "hidden"
-                      : "flex group-hover/folder:hidden group-focus-within/folder:hidden"
+                      : "flex group-hover/folder:hidden group-has-[:focus-visible]/folder:hidden"
                   }`}
                 >
                   {noteCount}
@@ -743,7 +746,7 @@ const FolderItemComponent = memo(function FolderItem({
                 className={`w-6 h-6 rounded-md items-center justify-center text-text-muted hover:text-text hover:bg-bg-emphasis transition-colors cursor-pointer ${
                   menuOpen
                     ? "flex"
-                    : "hidden group-hover/folder:flex group-focus-within/folder:flex"
+                    : "hidden group-hover/folder:flex group-has-[:focus-visible]/folder:flex"
                 }`}
               >
                 <PlusIcon className="w-3.5 h-3.5 stroke-[1.8]" />
@@ -773,7 +776,10 @@ const FolderItemComponent = memo(function FolderItem({
                   >
                     <DropdownMenu.Item
                       className={menuItemClass}
-                      onSelect={() => onCreateNoteHere(folder.path)}
+                      onSelect={() => {
+                        onCreateNoteHere(folder.path);
+                        if (isCollapsed) onToggleCollapse(folder.path);
+                      }}
                     >
                       <AddNoteIcon className="w-3.75 h-3.75 stroke-[1.6]" />
                       New Note
@@ -935,10 +941,16 @@ const FolderItemComponent = memo(function FolderItem({
 
       {/* Full right-click context menu */}
       <ContextMenu.Portal>
-        <ContextMenu.Content className={menuContentClass}>
+        <ContextMenu.Content
+          className={menuContentClass}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+        >
           <ContextMenu.Item
             className={menuItemClass}
-            onSelect={() => onCreateNoteHere(folder.path)}
+            onSelect={() => {
+              onCreateNoteHere(folder.path);
+              if (isCollapsed) onToggleCollapse(folder.path);
+            }}
           >
             <AddNoteIcon className="w-3.75 h-3.75 stroke-[1.6]" />
             New Note
@@ -1047,11 +1059,34 @@ export function FolderTreeView({
     return () => window.clearInterval(timer);
   }, []);
 
+  // Prune stale IDs from multiSelectedNoteIds when notes change (delete/rename/folder switch)
+  useEffect(() => {
+    setMultiSelectedNoteIds((prev) => {
+      if (prev.size === 0) return prev;
+      const validIds = new Set(notes.map((n) => n.id));
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (validIds.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [notes, setMultiSelectedNoteIds]);
+
   // Root-level drop target at bottom of sidebar so notes/folders can be dragged back to root
-  const { setNodeRef: setRootDropRef, isOver: isOverRoot } = useDroppable({
+  const { setNodeRef: setRootDropRef, isOver: isOverRoot, active: rootDragActive } = useDroppable({
     id: "drop-root-area",
     data: { type: "folder", path: "" },
   });
+  const isOverRootNested =
+    isOverRoot &&
+    ((rootDragActive?.data.current?.type === "note" &&
+      typeof rootDragActive.data.current.id === "string" &&
+      rootDragActive.data.current.id.includes("/")) ||
+      (rootDragActive?.data.current?.type === "folder" &&
+        typeof rootDragActive.data.current.path === "string" &&
+        rootDragActive.data.current.path.includes("/")));
 
   // Derive a stable folder-structure key from note paths so listFolders() doesn't fire on every autosave
   const noteFoldersSignature = useMemo(() => {
@@ -1356,6 +1391,16 @@ export function FolderTreeView({
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const targetEl = e.target as HTMLElement | null;
+      if (
+        targetEl?.closest(
+          "[data-radix-menu-content], [role='menu'], button, input, textarea, [role='dialog'], [role='alertdialog']",
+        )
+      ) {
+        return;
+      }
+
       if (
         e.key !== "ArrowDown" &&
         e.key !== "ArrowUp" &&
@@ -1366,7 +1411,11 @@ export function FolderTreeView({
       }
 
       if (e.key === "Escape") {
-        if (multiSelectedNoteIds.size > 1) {
+        if (
+          multiSelectedNoteIds.size > 1 ||
+          (multiSelectedNoteIds.size === 1 &&
+            (!selectedNoteId || !multiSelectedNoteIds.has(selectedNoteId)))
+        ) {
           setMultiSelectedNoteIds(new Set());
           setLastClickedNoteId(null);
         } else {
@@ -1414,6 +1463,7 @@ export function FolderTreeView({
       selectNote,
       handleToggleCollapse,
       multiSelectedNoteIds,
+      selectedNoteId,
       setMultiSelectedNoteIds,
       setLastClickedNoteId,
     ],
@@ -1628,7 +1678,7 @@ export function FolderTreeView({
           ref={setRootDropRef}
           className={`flex-1 flex flex-col min-h-8 rounded-lg transition-colors ${
             hasPinned || hasFolders ? "mt-2 pt-1.5 border-t border-border/50" : ""
-          } ${isOverRoot ? "bg-accent/10 ring-1 ring-accent/50" : ""}`}
+          } ${isOverRootNested ? "bg-accent/10 ring-1 ring-accent/50" : ""}`}
         >
           {(unpinnedRootNotes.length > 0 || (!hasFolders && !hasPinned)) && (
             <div className="mb-1">

@@ -1135,59 +1135,65 @@ table.not-prose th {
   }
 }
 
-.animate-in {
+@utility animate-in {
   animation-name: ui-enter;
-  animation-duration: 150ms;
+  animation-duration: 140ms;
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   animation-fill-mode: both;
 }
 
-.animate-out {
+@utility animate-out {
   animation-name: ui-exit;
-  animation-duration: 110ms;
+  animation-duration: 100ms;
   animation-timing-function: ease-out;
   animation-fill-mode: both;
 }
 
-.fade-in,
-.fade-in-0 {
+@utility fade-in {
   --ui-enter-opacity: 0;
 }
 
-.fade-out,
-.fade-out-0 {
+@utility fade-in-0 {
+  --ui-enter-opacity: 0;
+}
+
+@utility fade-out {
   --ui-exit-opacity: 0;
 }
 
-.zoom-in-95 {
+@utility fade-out-0 {
+  --ui-exit-opacity: 0;
+}
+
+@utility zoom-in-95 {
   --ui-enter-scale: 0.96;
 }
 
-.zoom-out-95 {
+@utility zoom-out-95 {
   --ui-exit-scale: 0.96;
 }
 
-.slide-in-from-top-1 {
+@utility slide-in-from-top-1 {
   --ui-enter-ty: -4px;
 }
 
-.slide-in-from-top-2 {
+@utility slide-in-from-top-2 {
   --ui-enter-ty: -6px;
 }
 
-.slide-in-from-top-4 {
+@utility slide-in-from-top-4 {
   --ui-enter-ty: -12px;
 }
 
-.slide-in-from-bottom-2 {
+@utility slide-in-from-bottom-2 {
   --ui-enter-ty: 6px;
 }
 
-.slide-in-from-left-2 {
+@utility slide-in-from-left-2 {
   --ui-enter-tx: -6px;
 }
 
-.slide-in-from-right-2 {
+@utility slide-in-from-right-2 {
   --ui-enter-tx: 6px;
 }
 
@@ -1304,7 +1310,9 @@ table.not-prose th {
 
   /* Hide toolbar and format bar when printing */
   [data-tauri-drag-region],
-  [data-format-bar] {
+  [data-format-bar],
+  .search-toolbar-container,
+  .alderpad-template-banner {
     display: none !important;
   }
 
@@ -1411,7 +1419,7 @@ table.not-prose th {
   }
 
   /* Keep descendants inside callout transparent so .ProseMirror * doesn't paint white bars */
-  .ProseMirror .alderpad-callout * {
+  .ProseMirror .alderpad-callout *:not(code):not(pre) {
     background: transparent !important;
   }
 
@@ -1481,7 +1489,13 @@ table.not-prose th {
   }
 
   /* Table borders for printing - subtle styling with outer border */
+  .ProseMirror .tableWrapper {
+    overflow: visible !important;
+  }
+
   .ProseMirror table {
+    display: table !important;
+    overflow: visible !important;
     border: 1px solid #d0d0d0 !important;
     border-collapse: collapse !important;
     width: 100% !important;
@@ -1517,6 +1531,10 @@ table.not-prose th {
   ul[data-type="taskList"] input[type="checkbox"]:checked {
     background-color: #3d6347 !important;
     border-color: #3d6347 !important;
+  }
+
+  ul[data-type="taskList"] input[type="checkbox"]:checked::after {
+    background: #ffffff !important;
   }
 
   /* Ensure images fit on page */

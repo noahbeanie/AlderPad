@@ -27,7 +27,7 @@ export const LinkEditor = ({
   // Focus appropriate input on mount
   useEffect(() => {
     // Small delay to ensure the popup is positioned before focusing
-    requestAnimationFrame(() => {
+    const raf = requestAnimationFrame(() => {
       if (needsText) {
         textInputRef.current?.focus();
         textInputRef.current?.select();
@@ -36,6 +36,7 @@ export const LinkEditor = ({
         urlInputRef.current?.select();
       }
     });
+    return () => cancelAnimationFrame(raf);
   }, [needsText]);
 
   const handleSubmit = () => {
@@ -64,6 +65,13 @@ export const LinkEditor = ({
 
   return (
     <div
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          onCancel();
+        }
+      }}
       className={`flex gap-0.5 bg-bg border border-border rounded-xl shadow-lg p-1.5 ${
         needsText ? "flex-col items-stretch" : "items-center"
       }`}

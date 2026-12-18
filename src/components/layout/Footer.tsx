@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import {
   DownloadIcon,
   NoteIcon,
@@ -32,6 +32,12 @@ export const Footer = memo(function Footer({ onOpenSettings }: FooterProps) {
   const isBusy = status === "downloading" || status === "installing";
   const showUpdatePill =
     hasAvailableUpdate && updateInfo !== null && (!isBannerDismissed || isBusy);
+
+  useEffect(() => {
+    if (!hasAvailableUpdate || !updateInfo) {
+      setPatchNotesOpen(false);
+    }
+  }, [hasAvailableUpdate, updateInfo]);
 
   return (
     <div className="shrink-0 border-t border-border/70 px-2 py-1.5 space-y-1">
@@ -108,18 +114,20 @@ export const Footer = memo(function Footer({ onOpenSettings }: FooterProps) {
           </div>
 
           {isBusy && (
-            <div className="h-0.5 w-full bg-accent/15">
-              <div
-                className="h-full bg-accent transition-[width] duration-150"
-                style={{
-                  width:
-                    status === "installing"
-                      ? "100%"
-                      : progress !== null
-                        ? `${Math.max(6, progress)}%`
-                        : "35%",
-                }}
-              />
+            <div className="h-0.5 w-full bg-accent/15 overflow-hidden">
+              {status === "downloading" && progress === null ? (
+                <div className="h-full bg-accent animate-indeterminate" />
+              ) : (
+                <div
+                  className="h-full bg-accent transition-[width] duration-150"
+                  style={{
+                    width:
+                      status === "installing"
+                        ? "100%"
+                        : `${Math.max(6, progress ?? 0)}%`,
+                  }}
+                />
+              )}
             </div>
           )}
         </div>

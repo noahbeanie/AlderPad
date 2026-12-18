@@ -89,7 +89,16 @@ export function SearchToolbar({
   };
 
   return (
-    <div className="flex flex-col gap-1.5 bg-bg border border-border rounded-xl shadow-lg p-1.5 w-85 max-w-[calc(100vw-1.5rem)] text-text search-toolbar-container">
+    <div
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+      className="flex flex-col gap-1.5 bg-bg border border-border rounded-xl shadow-lg p-1.5 w-85 max-w-[calc(100vw-1.5rem)] text-text search-toolbar-container"
+    >
       {/* First Row: Find */}
       <div className="flex items-center gap-1.5">
         <IconButton

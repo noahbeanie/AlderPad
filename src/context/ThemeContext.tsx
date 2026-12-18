@@ -246,6 +246,8 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   const [customShortcuts, setCustomShortcutsState] = useState<CustomShortcuts>({});
   const [isInitialized, setIsInitialized] = useState(false);
   const skipNextZoomPersistRef = useRef(false);
+  const interfaceZoomRef = useRef(interfaceZoom);
+  interfaceZoomRef.current = interfaceZoom;
 
   const [systemTheme, setSystemTheme] = useState<"light" | "dark">(() => {
     return window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -300,7 +302,10 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
         settings.interfaceZoom <= 1.5
           ? settings.interfaceZoom
           : 1.0;
-      skipNextZoomPersistRef.current = true;
+      if (nextZoom !== interfaceZoomRef.current) {
+        skipNextZoomPersistRef.current = true;
+      }
+      interfaceZoomRef.current = nextZoom;
       setInterfaceZoomState(nextZoom);
 
       setCustomEditorWidthPxState(
@@ -458,6 +463,10 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     setEditorFontSettings(defaultEditorFontSettings);
     setTextDirectionState("auto");
     setEditorWidthState("normal");
+    if (interfaceZoomRef.current !== 1.0) {
+      skipNextZoomPersistRef.current = true;
+    }
+    interfaceZoomRef.current = 1.0;
     setInterfaceZoomState(1.0);
     setCustomEditorWidthPxState(DEFAULT_CUSTOM_WIDTH_PX);
     try {

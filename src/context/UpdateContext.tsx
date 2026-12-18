@@ -253,7 +253,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
         if (update) {
           releasePendingUpdate();
           pendingUpdateRef.current = update;
-          setFallbackDownloadOnly(!selfUpdateSupported);
+          setFallbackDownloadOnly((prev) => prev || !selfUpdateSupported);
           setUpdateInfo({
             version: update.version,
             currentVersion: update.currentVersion,

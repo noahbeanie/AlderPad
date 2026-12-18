@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useTheme, defaultThemeColors } from "../../context/ThemeContext";
 import { Button, Input, Select } from "../ui";
@@ -72,6 +72,7 @@ function CustomWidthInput({
   onCommit: (next: number) => void;
 }) {
   const [draft, setDraft] = useState(String(value));
+  const skipBlurRef = useRef(false);
   useEffect(() => setDraft(String(value)), [value]);
 
   const commit = () => {
@@ -96,14 +97,21 @@ function CustomWidthInput({
         value={draft}
         aria-label="Custom page width in pixels"
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
+        onBlur={() => {
+          if (skipBlurRef.current) {
+            skipBlurRef.current = false;
+            return;
+          }
+          commit();
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
-            commit();
             e.currentTarget.blur();
           } else if (e.key === "Escape") {
             e.preventDefault();
+            e.stopPropagation();
+            skipBlurRef.current = true;
             setDraft(String(value));
             e.currentTarget.blur();
           }

@@ -54,12 +54,14 @@ export function FolderNameDialog({
 }: FolderNameDialogProps) {
   const [name, setName] = useState(defaultValue);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
     setName(defaultValue);
     setIsSubmitting(false);
+    submittingRef.current = false;
     // Auto-focus with delay to ensure dialog is rendered
     const timer = window.setTimeout(() => {
       inputRef.current?.focus();
@@ -75,17 +77,20 @@ export function FolderNameDialog({
 
   const handleConfirm = useCallback(async () => {
     const trimmed = name.trim();
-    if (!trimmed || validateFolderName(trimmed, itemLabel) || isSubmitting) return;
+    if (!trimmed || validateFolderName(trimmed, itemLabel) || submittingRef.current) return;
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       await onConfirm(trimmed);
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
-  }, [name, itemLabel, onConfirm, isSubmitting]);
+  }, [name, itemLabel, onConfirm]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      if (e.nativeEvent.isComposing) return;
       if (e.key === "Enter") {
         e.preventDefault();
         void handleConfirm();

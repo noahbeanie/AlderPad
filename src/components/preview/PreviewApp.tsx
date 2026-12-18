@@ -1,5 +1,4 @@
 import { useState, useCallback, useRef, useEffect } from "react";
-import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { toast } from "sonner";
 import { Editor, type PreviewModeData } from "../editor/Editor";
@@ -52,8 +51,8 @@ export function PreviewApp({ filePath }: PreviewAppProps) {
 
   // Keep native window title synced with the loaded file
   useEffect(() => {
-    const label = title ? `${cleanTitle(title)} — AlderPad` : "AlderPad";
-    getCurrentWindow().setTitle(label).catch(() => {});
+    if (!title) return;
+    getCurrentWindow().setTitle(`${cleanTitle(title)} — AlderPad`).catch(() => {});
   }, [title]);
 
   // Listen for window focus to detect external changes (compares live disk modified timestamp)
@@ -105,16 +104,6 @@ export function PreviewApp({ filePath }: PreviewAppProps) {
     }
   }, [filePath]);
 
-  // Listen for preview-file-change events
-  useEffect(() => {
-    const unlisten = listen<string>("preview-file-change", () => {
-      setHasExternalChanges(true);
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
-  }, []);
-
   // Keyboard shortcuts for preview mode (respects user's customized shortcuts)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -142,10 +131,15 @@ export function PreviewApp({ filePath }: PreviewAppProps) {
         return;
       }
 
-      // Escape: Exit focus mode
-      if (e.key === "Escape" && focusMode) {
-        e.preventDefault();
-        setFocusMode(false);
+      // Escape: Exit focus mode (unless another handler or overlay/menu owns it)
+      if (e.key === "Escape" && focusMode && !e.defaultPrevented) {
+        const hasOverlay = document.querySelector(
+          "[data-radix-menu-content], [role='menu'], [role='dialog'], [role='alertdialog']",
+        );
+        if (!hasOverlay) {
+          e.preventDefault();
+          setFocusMode(false);
+        }
         return;
       }
 

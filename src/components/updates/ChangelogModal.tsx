@@ -65,6 +65,10 @@ export function ChangelogModal({
 
   useEffect(() => {
     contentRef.current?.scrollTo({ top: 0 });
+    const activeBtn = dialogRef.current?.querySelector<HTMLElement>(
+      '[aria-current="page"], [role="tab"][aria-selected="true"]',
+    );
+    activeBtn?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [selectedIndex, open]);
 
   const selectPrev = useCallback(() => {
@@ -72,7 +76,7 @@ export function ChangelogModal({
   }, []);
 
   const selectNext = useCallback(() => {
-    setSelectedIndex((i) => Math.min(entries.length - 1, i + 1));
+    setSelectedIndex((i) => Math.max(0, Math.min(entries.length - 1, i + 1)));
   }, [entries.length]);
 
   const handleKeyDown = useCallback(
@@ -132,21 +136,29 @@ export function ChangelogModal({
   useEffect(() => {
     if (!open) return;
     previousFocusRef.current = document.activeElement as HTMLElement | null;
-    requestAnimationFrame(() => dialogRef.current?.focus());
-    window.addEventListener("keydown", handleKeyDown);
+    const raf = requestAnimationFrame(() => dialogRef.current?.focus());
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
+      cancelAnimationFrame(raf);
       const prev = previousFocusRef.current;
       previousFocusRef.current = null;
       if (prev && prev.isConnected) {
         prev.focus();
       }
     };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open, handleKeyDown]);
 
   if (!open) return null;
 
-  const safeIndex = Math.min(selectedIndex, Math.max(0, entries.length - 1));
+  const safeIndex = Math.max(
+    0,
+    Math.min(selectedIndex, Math.max(0, entries.length - 1)),
+  );
   const selected = entries[safeIndex];
   const selectedDate = formatReleaseDate(selected?.date);
   const canGoNewer = safeIndex > 0;

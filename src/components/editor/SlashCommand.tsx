@@ -604,7 +604,11 @@ export const SlashCommand = Extension.create({
         startOfLine: false,
 
         allow: ({ editor, state, range }) => {
-          if (editor.isActive("codeBlock") || editor.isActive("frontmatter")) {
+          if (
+            editor.isActive("codeBlock") ||
+            editor.isActive("frontmatter") ||
+            editor.isActive("code")
+          ) {
             return false;
           }
           // Allow at start of line or after whitespace (so URLs like https:// don't trigger)

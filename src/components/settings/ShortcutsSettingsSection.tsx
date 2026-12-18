@@ -85,8 +85,16 @@ export function ShortcutsSettingsSection() {
         e.key === "Control" ||
         e.key === "Meta" ||
         e.key === "Alt" ||
+        e.key === "AltGraph" ||
         e.key === "Shift" ||
-        e.key === "OS"
+        e.key === "OS" ||
+        e.key === "CapsLock" ||
+        e.key === "NumLock" ||
+        e.key === "ScrollLock" ||
+        e.key === "Dead" ||
+        e.key === "Process" ||
+        e.key === "ContextMenu" ||
+        e.key === "Fn"
       ) {
         return;
       }

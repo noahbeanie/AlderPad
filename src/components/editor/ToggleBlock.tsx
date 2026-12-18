@@ -41,6 +41,7 @@ function ToggleBlockView({
       commitTimerRef.current = null;
     }
     if (!deletedRef.current && value !== attrRef.current) {
+      attrRef.current = value;
       updateAttributes({ summary: value });
     }
   };
@@ -104,7 +105,11 @@ function ToggleBlockView({
       e.preventDefault();
       e.stopPropagation();
       commitSummary();
-      focusBody();
+      if (isOpen) {
+        focusBody();
+      } else {
+        e.currentTarget.blur();
+      }
     }
   };
 

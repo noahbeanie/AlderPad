@@ -98,19 +98,20 @@ function RecentlyDeletedSection() {
   }, [loadTrash, settingsRevision]);
 
   const handleRestore = async (item: TrashedNote) => {
+    if (busyId !== null) return;
     setBusyId(item.trashId);
     try {
+      // NotesContext.restoreTrashedNote already toasts on error and bumps settingsRevision
       await restoreTrashedNote(item.trashId);
-      await loadTrash();
     } catch (error) {
       console.error("Failed to restore note:", error);
-      toast.error(getErrorMessage(error, "Failed to restore note"));
     } finally {
       setBusyId(null);
     }
   };
 
   const handlePermanentDelete = async (item: TrashedNote) => {
+    if (busyId !== null) return;
     setBusyId(item.trashId);
     try {
       await notesService.permanentlyDeleteTrashedNote(item.trashId);
@@ -381,7 +382,7 @@ function UnusedAssetsSection() {
           <Button
             variant="outline"
             size="sm"
-            disabled={!notesFolder || isScanning}
+            disabled={!notesFolder || isScanning || isCleaning}
             onClick={() => void handleScan()}
             className="gap-1.5"
           >

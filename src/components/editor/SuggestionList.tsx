@@ -50,6 +50,7 @@ function SuggestionListInner<T>(
 
   useImperativeHandle(ref, () => ({
     onKeyDown: ({ event }) => {
+      if (items.length === 0) return false;
       if (event.key === "ArrowUp") {
         setSelectedIndex((i) => (i > 0 ? i - 1 : items.length - 1));
         return true;

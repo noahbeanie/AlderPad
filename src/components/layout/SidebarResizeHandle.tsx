@@ -49,9 +49,12 @@ export function SidebarResizeHandle() {
     [],
   );
 
+  const latestWidthRef = useRef(SIDEBAR_DEFAULT_PX);
+
   /** Captures the pointer and records the drag start position and initial width. */
   const handlePointerDown = useCallback(
     (e: React.PointerEvent) => {
+      if (e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -64,6 +67,7 @@ export function SidebarResizeHandle() {
         initialWidth,
         moved: false,
       };
+      latestWidthRef.current = initialWidth;
       setIsDragging(true);
       setCurrentWidth(initialWidth);
       document.documentElement.classList.add("sidebar-no-transition");
@@ -81,11 +85,14 @@ export function SidebarResizeHandle() {
       if (!moved && Math.abs(delta) < DRAG_THRESHOLD_PX) return;
       dragState.current.moved = true;
 
+      const viewportMax = Math.max(SIDEBAR_MIN_PX, window.innerWidth - 240);
+      const maxAllowed = Math.min(SIDEBAR_MAX_PX, viewportMax);
       const newWidth = initialWidth + delta;
       const clamped = Math.round(
-        Math.min(Math.max(newWidth, SIDEBAR_MIN_PX), SIDEBAR_MAX_PX),
+        Math.min(Math.max(newWidth, SIDEBAR_MIN_PX), maxAllowed),
       );
 
+      latestWidthRef.current = clamped;
       setSidebarWidthLive(clamped);
       setCurrentWidth(clamped);
     },
@@ -97,18 +104,21 @@ export function SidebarResizeHandle() {
     (e: React.PointerEvent) => {
       if (!dragState.current) return;
       const { moved } = dragState.current;
-      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+      const el = e.currentTarget as HTMLElement;
+      if (el.hasPointerCapture(e.pointerId)) {
+        el.releasePointerCapture(e.pointerId);
+      }
       document.documentElement.classList.remove("sidebar-no-transition");
 
       // A stationary click must not persist: the two clicks of a double-click
       // reset would otherwise issue settings writes that race the reset itself
       if (moved) {
-        setSidebarWidthPx(currentWidth);
+        setSidebarWidthPx(latestWidthRef.current);
       }
       dragState.current = null;
       setIsDragging(false);
     },
-    [currentWidth, setSidebarWidthPx],
+    [setSidebarWidthPx],
   );
 
   /** Aborts the drag on pointer cancel, restoring the last persisted width. */
@@ -174,6 +184,7 @@ export function SidebarResizeHandle() {
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
+      onLostPointerCapture={handlePointerCancel}
       onDoubleClick={handleDoubleClick}
       onKeyDown={handleKeyDown}
     >

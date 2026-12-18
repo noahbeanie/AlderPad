@@ -571,7 +571,7 @@ export const SortableTaskItem = TaskItem.extend({
           window.removeEventListener("pointermove", handlePointerMove);
           window.removeEventListener("pointerup", handlePointerUp);
           window.removeEventListener("pointercancel", handleCancel);
-          window.removeEventListener("keydown", handleKeyDown);
+          window.removeEventListener("keydown", handleKeyDown, { capture: true });
           window.removeEventListener("blur", handleCancel);
           listItem.classList.remove("is-task-dragging");
           indicatorEl?.remove();
@@ -660,6 +660,7 @@ export const SortableTaskItem = TaskItem.extend({
         const handleKeyDown = (keyEvent: KeyboardEvent) => {
           if (keyEvent.key === "Escape") {
             keyEvent.preventDefault();
+            keyEvent.stopPropagation();
             cleanup();
           }
         };
@@ -668,7 +669,7 @@ export const SortableTaskItem = TaskItem.extend({
         window.addEventListener("pointermove", handlePointerMove);
         window.addEventListener("pointerup", handlePointerUp);
         window.addEventListener("pointercancel", handleCancel);
-        window.addEventListener("keydown", handleKeyDown);
+        window.addEventListener("keydown", handleKeyDown, { capture: true });
         window.addEventListener("blur", handleCancel);
       });
 
