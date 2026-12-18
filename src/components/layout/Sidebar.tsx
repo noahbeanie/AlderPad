@@ -222,7 +222,7 @@ export function Sidebar({
                 await reorderPinnedNotes(nextOrder);
               } else {
                 if (noteSortOrderRef.current !== "custom") {
-                  setNoteSortOrder("custom");
+                  await setNoteSortOrder("custom");
                   toast.info("Switched to custom note order", {
                     id: "sort-custom",
                     duration: 1800,

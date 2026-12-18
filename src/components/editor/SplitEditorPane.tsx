@@ -92,6 +92,7 @@ export function SplitEditorPane({
 
   const previewMode = useMemo<PreviewModeData>(
     () => ({
+      id: noteId,
       content,
       title,
       filePath,
@@ -101,7 +102,7 @@ export function SplitEditorPane({
       save,
       reload,
     }),
-    [content, title, filePath, modified, reloadVersion, save, reload],
+    [noteId, content, title, filePath, modified, reloadVersion, save, reload],
   );
 
   if (loadError) {

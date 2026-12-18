@@ -1,16 +1,11 @@
 import type { Editor } from "@tiptap/react";
-import { save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { join } from "@tauri-apps/api/path";
 import { plainTextFromMarkdown } from "../lib/plainText";
+import { isSafeRelativeAssetPath } from "../lib/utils";
 
 function isRelativeAssetPath(src: string): boolean {
-  if (!src) return false;
-  return !(
-    /^(https?:|data:|blob:|asset:|file:|tauri:)/i.test(src) ||
-    src.startsWith("/") ||
-    /^[a-zA-Z]:[\\/]/.test(src)
-  );
+  return isSafeRelativeAssetPath(src);
 }
 
 async function embedLocalImagesInHtml(html: string): Promise<string> {
@@ -114,13 +109,6 @@ export async function downloadHtml(
   noteTitle: string,
 ): Promise<boolean> {
   const sanitizedTitle = sanitizeFilename(noteTitle);
-  const filePath = await save({
-    defaultPath: `${sanitizedTitle}.html`,
-    filters: [{ name: "HTML Document", extensions: ["html"] }],
-  });
-
-  if (!filePath) return false;
-
   const rawBodyHtml = editor.getHTML();
   const bodyHtml = await embedLocalImagesInHtml(rawBodyHtml);
   const escapedTitle = noteTitle
@@ -182,12 +170,12 @@ ${bodyHtml}
 
   const encoder = new TextEncoder();
   const uint8Array = encoder.encode(fullHtml);
-  await invoke("write_file", {
-    path: filePath,
+  return invoke<boolean>("export_file", {
+    defaultName: `${sanitizedTitle}.html`,
+    filterName: "HTML Document",
+    extensions: ["html"],
     contents: Array.from(uint8Array),
   });
-
-  return true;
 }
 
 export async function downloadMarkdown(
@@ -195,22 +183,14 @@ export async function downloadMarkdown(
   noteTitle: string,
 ): Promise<boolean> {
   const sanitizedTitle = sanitizeFilename(noteTitle);
-
-  const filePath = await save({
-    defaultPath: `${sanitizedTitle}.md`,
-    filters: [{ name: "Markdown", extensions: ["md"] }],
-  });
-
-  if (!filePath) return false;
-
   const encoder = new TextEncoder();
   const uint8Array = encoder.encode(markdown);
-  await invoke("write_file", {
-    path: filePath,
+  return invoke<boolean>("export_file", {
+    defaultName: `${sanitizedTitle}.md`,
+    filterName: "Markdown",
+    extensions: ["md"],
     contents: Array.from(uint8Array),
   });
-
-  return true;
 }
 
 function sanitizeFilename(name: string): string {

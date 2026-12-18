@@ -208,7 +208,7 @@ export const ToggleBlock = Node.create({
   },
 
   parseHTML() {
-    return [{ tag: "details" }];
+    return [{ tag: "details", contentElement: ".alderpad-toggle-body" }];
   },
 
   renderHTML({ HTMLAttributes, node }) {

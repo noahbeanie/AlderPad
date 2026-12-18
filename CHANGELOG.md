@@ -2,6 +2,13 @@
 
 All notable changes to AlderPad are documented in this file.
 
+## [0.2.1] - 2026-12-18
+
+- **Fixed macOS release bundling:** Only exports Apple code-signing environment variables when secrets are configured, preventing unsigned macOS builds from failing during `security import`.
+- **Security & file-safety hardening:** Replaced arbitrary-path `write_file` with a native Rust `export_file` save dialog, canonicalized preview paths before checking `.md` extensions, blocked executable asset extensions and symlink escapes across notes/assets/search/file-manager commands, narrowed the static `asset://` scope, and unified safe URL/anchor/asset validation.
+- **Data-loss & sync fixes:** Flushes pending saves from both primary and split editors on window close, folder switch, and rename; prevents switching split notes from overwriting the newly opened note; blocks opening the same note in both panes; remaps split view, Back/Forward history, and search results across note/folder renames and moves; fixes Source Mode dropping buffered WYSIWYG edits; serializes concurrent settings writes (`patchSettings`); hardens atomic temp-file writes, case-only renames on Linux, trash IDs, and percent-encoded unused-asset detection.
+- **Tag, search, flat-view & editor polish:** Full Rust/editor `#tag` parity (skips `/toc` links, code blocks, inline code, headings, and hex colors), server-side tag filtering beyond top-20 hits with match-centered snippets, Sort menu + Tags section + sorted arrow navigation in flat list mode, pinned folder-note arrow-nav fix, lowercase/CRLF callouts, `ToggleBlock` paste fix, `SortableTaskItem` load guard, modal `Shift+Tab` focus traps, double-submit guards, and print cleanup.
+
 ## [0.2.0] - 2026-12-18
 
 - **Inline `#tags` & filtering:** Write `#tags` (including nested `#work/backend`) inline or in YAML frontmatter. Tags render as clickable pills in the editor while automatically skipping headings, code blocks, inline code, links, and hex colors (`#ff8800`). Clicking a tag opens **Search** filtered with a removable tag chip alongside a quick tag bar, and a collapsible **Tags** section appears in the sidebar whenever your folder contains tags.

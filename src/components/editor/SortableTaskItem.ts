@@ -293,14 +293,19 @@ export const SortableTaskItem = TaskItem.extend({
         state: {
           init: () => null,
           apply(tr, prevPending, _oldState, newState) {
-            if (tr.getMeta(TASK_AUTOSORT_META) || tr.getMeta("history$")) {
+            if (
+              tr.getMeta(TASK_AUTOSORT_META) ||
+              tr.getMeta("history$") ||
+              tr.getMeta("addToHistory") === false
+            ) {
               return null;
             }
 
             let nextPending = prevPending;
             if (nextPending !== null && tr.docChanged) {
               const mapped = tr.mapping.mapResult(nextPending);
-              nextPending = mapped.deleted ? null : mapped.pos;
+              nextPending =
+                mapped.deleted || mapped.deletedAfter ? null : mapped.pos;
             }
 
             if (tr.docChanged) {
@@ -502,6 +507,8 @@ export const SortableTaskItem = TaskItem.extend({
       dragHandle.addEventListener("pointerdown", (downEvent) => {
         if (downEvent.button !== 0 || !editor.isEditable) return;
         if (typeof getPos !== "function") return;
+        activeDragCleanup?.();
+        activeDragCleanup = null;
 
         downEvent.preventDefault();
         downEvent.stopPropagation();

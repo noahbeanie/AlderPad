@@ -2,6 +2,7 @@ import { useCallback, useMemo, memo, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import * as ContextMenu from "@radix-ui/react-context-menu";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useNotes } from "../../context/NotesContext";
 import { useTheme } from "../../context/ThemeContext";
 import { ListItem } from "../ui";
@@ -11,14 +12,25 @@ import * as notesService from "../../services/notes";
 import { FolderTreeView } from "./FolderTreeView";
 import { FolderNameDialog } from "./FolderNameDialog";
 import {
+  ArrowUpDownIcon,
+  CheckIcon,
+  ChevronRightIcon,
   PinIcon,
   PencilIcon,
   CopyIcon,
   ColumnsIcon,
   ExternalLinkIcon,
+  HashIcon,
   TrashIcon,
 } from "../icons";
-import type { Settings } from "../../types/note";
+import type { NoteSortOrder, Settings } from "../../types/note";
+
+const FLAT_SORT_OPTIONS: { value: NoteSortOrder; label: string }[] = [
+  { value: "custom", label: "Custom order" },
+  { value: "modified", label: "Last edited" },
+  { value: "title", label: "Title (A–Z)" },
+  { value: "created", label: "Date created" },
+];
 
 const menuItemClass =
   "px-3 py-1.5 text-sm text-text cursor-pointer outline-none hover:bg-bg-muted focus:bg-bg-muted flex items-center gap-2 rounded-sm";
@@ -302,8 +314,9 @@ export function NoteList({
     notesFolder,
   } = useNotes();
 
-  const { noteSortOrder } = useTheme();
+  const { noteSortOrder, setNoteSortOrder } = useTheme();
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [tagsCollapsed, setTagsCollapsed] = useState(false);
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [noteToRename, setNoteToRename] = useState<string | null>(null);
   const [renameDefaultValue, setRenameDefaultValue] = useState("");
@@ -362,8 +375,23 @@ export function NoteList({
   );
 
   const refreshSettings = useCallback(() => {
-    notesService.getSettings().then(setSettings);
+    return notesService
+      .getSettings()
+      .then(setSettings)
+      .catch((err) => console.error("Failed to refresh settings:", err));
   }, []);
+
+  const allTags = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const note of notes) {
+      for (const tag of note.tags ?? []) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+  }, [notes]);
 
   // Memoize display items to prevent recalculation on every render
   const displayItems = useMemo(() => {
@@ -375,8 +403,43 @@ export function NoteList({
         modified: r.modified,
       }));
     }
-    return sortNotesByOrder(notes, undefined, noteSortOrder);
-  }, [searchQuery, searchResults, notes, noteSortOrder]);
+    return sortNotesByOrder(notes, settings?.noteOrder?.[""], noteSortOrder);
+  }, [searchQuery, searchResults, notes, settings?.noteOrder, noteSortOrder]);
+
+  const handleListKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (e.defaultPrevented) return;
+      const targetEl = e.target as HTMLElement | null;
+      if (
+        targetEl?.closest(
+          "[data-radix-menu-content], [role='menu'], button, input, textarea, [role='dialog'], [role='alertdialog']",
+        )
+      ) {
+        return;
+      }
+      if (displayItems.length === 0) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        e.stopPropagation();
+        const currentIndex = displayItems.findIndex(
+          (item) => item.id === selectedNoteId,
+        );
+        const nextIndex =
+          e.key === "ArrowDown"
+            ? currentIndex < displayItems.length - 1
+              ? currentIndex + 1
+              : 0
+            : currentIndex > 0
+              ? currentIndex - 1
+              : displayItems.length - 1;
+        void selectNote(displayItems[nextIndex].id);
+      } else if (e.key === "Enter" && selectedNoteId) {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("focus-editor"));
+      }
+    },
+    [displayItems, selectedNoteId, selectNote],
+  );
 
   // Listen for focus request from editor (Escape) or sidebar search input (ArrowDown)
   useEffect(() => {
@@ -445,8 +508,54 @@ export function NoteList({
       role="listbox"
       aria-label={hasSearchQuery ? "Search results" : "Notes"}
       data-note-list
+      onKeyDown={handleListKeyDown}
       className="group/notelist flex flex-col gap-1 p-1.5 outline-none focus-visible:ring-1 focus-visible:ring-accent/40 rounded-md"
     >
+      {!hasSearchQuery && (
+        <div className="flex items-center justify-between px-2 pt-0.5 pb-1 select-none">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-text-muted/75">
+            Notes
+          </span>
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <button
+                type="button"
+                title="Sort notes"
+                aria-label="Sort notes"
+                className={`p-1 rounded hover:bg-bg-muted transition-colors cursor-pointer ${
+                  noteSortOrder !== "custom"
+                    ? "text-accent"
+                    : "text-text-muted/70 hover:text-text"
+                }`}
+              >
+                <ArrowUpDownIcon className="w-3.5 h-3.5 stroke-[1.7]" />
+              </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                align="end"
+                sideOffset={4}
+                className="min-w-40 bg-bg border border-border rounded-lg shadow-lg py-1 px-1 z-50"
+              >
+                {FLAT_SORT_OPTIONS.map((opt) => (
+                  <DropdownMenu.Item
+                    key={opt.value}
+                    onSelect={() => void setNoteSortOrder(opt.value)}
+                    className={menuItemClass}
+                  >
+                    <span className="w-3.5 h-3.5 flex items-center justify-center shrink-0">
+                      {noteSortOrder === opt.value && (
+                        <CheckIcon className="w-3.5 h-3.5 stroke-[2] text-accent" />
+                      )}
+                    </span>
+                    {opt.label}
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        </div>
+      )}
       {displayItems.map((item) => (
         <NoteItemWithMenu
           key={item.id}
@@ -465,6 +574,44 @@ export function NoteList({
           onRefreshSettings={refreshSettings}
         />
       ))}
+      {!hasSearchQuery && allTags.length > 0 && (
+        <div className="mt-2 pt-2 border-t border-border/60">
+          <button
+            type="button"
+            onClick={() => setTagsCollapsed((v) => !v)}
+            className="w-full flex items-center gap-1 px-2 py-1 text-[11px] font-medium uppercase tracking-wider text-text-muted/75 hover:text-text transition-colors cursor-pointer select-none"
+          >
+            <ChevronRightIcon
+              className={`w-3 h-3 stroke-[2] transition-transform ${
+                tagsCollapsed ? "" : "rotate-90"
+              }`}
+            />
+            Tags
+          </button>
+          {!tagsCollapsed && (
+            <div className="flex flex-wrap gap-1 px-2 pt-1 pb-1.5">
+              {allTags.map(({ tag, count }) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new CustomEvent("filter-by-tag", { detail: tag }),
+                    )
+                  }
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs bg-bg-muted/70 hover:bg-accent/15 text-text-muted hover:text-accent transition-colors cursor-pointer"
+                >
+                  <HashIcon className="w-3 h-3 stroke-[1.8]" />
+                  <span>{tag}</span>
+                  <span className="text-[10px] opacity-65 tabular-nums">
+                    {count}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <FolderNameDialog
         open={renameDialogOpen}
         onOpenChange={setRenameDialogOpen}

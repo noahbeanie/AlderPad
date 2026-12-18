@@ -290,10 +290,11 @@ export function parseBinding(binding: string): ParsedBinding | null {
   let key = "";
 
   for (const part of parts) {
-    if (part === "Mod") mod = true;
-    else if (part === "Ctrl") ctrl = true;
-    else if (part === "Alt") alt = true;
-    else if (part === "Shift") shift = true;
+    const lower = part.toLowerCase();
+    if (lower === "mod") mod = true;
+    else if (lower === "ctrl") ctrl = true;
+    else if (lower === "alt") alt = true;
+    else if (lower === "shift") shift = true;
     else key = part;
   }
 
@@ -308,9 +309,12 @@ function normalizeEventKey(e: KeyboardEvent): string | null {
     raw === "Control" ||
     raw === "Meta" ||
     raw === "Alt" ||
+    raw === "AltGraph" ||
     raw === "Shift" ||
     raw === "OS" ||
-    raw === "Dead"
+    raw === "Dead" ||
+    raw === "Process" ||
+    raw === "Unidentified"
   ) {
     return null;
   }
@@ -367,10 +371,11 @@ export function matchesShortcut(
   if (e.ctrlKey !== expectedCtrl) return false;
   if (e.altKey !== parsed.alt) return false;
 
-  // For "=" / "-" zoom keys, keyboards often require Shift for "+" (e.g. Ctrl+Shift+=)
+  // For "=" / "-" zoom keys without explicit Shift, keyboards often require Shift for "+" (e.g. Ctrl+Shift+=)
   const allowShiftForZoom =
-    (parsed.key === "=" && (e.key === "+" || e.key === "=")) ||
-    (parsed.key === "-" && (e.key === "_" || e.key === "-"));
+    !parsed.shift &&
+    ((parsed.key === "=" && (e.key === "+" || e.key === "=")) ||
+      (parsed.key === "-" && (e.key === "_" || e.key === "-")));
   if (!allowShiftForZoom && e.shiftKey !== parsed.shift) {
     return false;
   }
@@ -420,12 +425,27 @@ export function findShortcutConflict(
   actionId: ShortcutActionId,
   binding: string,
   customShortcuts?: CustomShortcuts,
+  mac: boolean = isMac,
 ): ShortcutActionId | null {
-  const normalized = binding.toLowerCase();
+  const target = parseBinding(binding);
+  if (!target) return null;
+  const targetMeta = mac ? target.mod : false;
+  const targetCtrl = mac ? target.ctrl : target.mod || target.ctrl;
+  const targetKey = target.key.toUpperCase();
+
   for (const def of SHORTCUT_DEFINITIONS) {
     if (def.id === actionId) continue;
-    const active = resolveShortcut(def.id, customShortcuts).toLowerCase();
-    if (active === normalized) {
+    const active = parseBinding(resolveShortcut(def.id, customShortcuts));
+    if (!active) continue;
+    const activeMeta = mac ? active.mod : false;
+    const activeCtrl = mac ? active.ctrl : active.mod || active.ctrl;
+    if (
+      activeMeta === targetMeta &&
+      activeCtrl === targetCtrl &&
+      active.alt === target.alt &&
+      active.shift === target.shift &&
+      active.key.toUpperCase() === targetKey
+    ) {
       return def.id;
     }
   }

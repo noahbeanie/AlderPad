@@ -169,6 +169,7 @@ function RecentlyDeletedSection() {
           <Button
             variant="ghost"
             size="sm"
+            disabled={busyId !== null || isEmptying}
             onClick={() => setEmptyDialogOpen(true)}
             className="gap-1.5 text-danger hover:text-danger hover:bg-danger/10 shrink-0"
           >
@@ -193,7 +194,7 @@ function RecentlyDeletedSection() {
               lastSlash > 0
                 ? item.originalId.slice(0, lastSlash).replace(/\//g, " / ")
                 : null;
-            const isBusy = busyId === item.trashId;
+            const isRowLocked = busyId !== null || isEmptying;
             return (
               <div
                 key={item.trashId}
@@ -212,14 +213,14 @@ function RecentlyDeletedSection() {
                   <Button
                     variant="outline"
                     size="xs"
-                    disabled={isBusy}
+                    disabled={isRowLocked}
                     onClick={() => handleRestore(item)}
                   >
                     Restore
                   </Button>
                   <button
                     type="button"
-                    disabled={isBusy}
+                    disabled={isRowLocked}
                     onClick={() => setDeleteTarget(item)}
                     title="Delete permanently"
                     aria-label={`Permanently delete ${cleanTitle(item.title)}`}
@@ -371,7 +372,7 @@ function UnusedAssetsSection() {
             <Button
               variant="ghost"
               size="sm"
-              disabled={isCleaning}
+              disabled={isCleaning || isScanning}
               onClick={() => setConfirmOpen(true)}
               className="gap-1.5 text-danger hover:text-danger hover:bg-danger/10"
             >

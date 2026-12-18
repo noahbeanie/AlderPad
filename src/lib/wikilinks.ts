@@ -24,7 +24,9 @@ export interface ParsedWikilink {
 export function parseWikilink(raw: string): ParsedWikilink {
   const trimmed = raw.trim();
   const pipeIdx = trimmed.indexOf("|");
-  const left = (pipeIdx >= 0 ? trimmed.slice(0, pipeIdx) : trimmed).trim();
+  const leftEnd =
+    pipeIdx > 0 && trimmed[pipeIdx - 1] === "\\" ? pipeIdx - 1 : pipeIdx;
+  const left = (pipeIdx >= 0 ? trimmed.slice(0, leftEnd) : trimmed).trim();
   const rawAlias = pipeIdx >= 0 ? trimmed.slice(pipeIdx + 1).trim() : "";
   const alias = rawAlias || undefined;
 
@@ -127,7 +129,7 @@ export function replaceNoteHeading(content: string, newTitle: string): string {
   let body = normalized;
 
   if (body.startsWith("---\n")) {
-    const endIdx = body.indexOf("\n---\n", 4);
+    const endIdx = body.indexOf("\n---\n", 3);
     if (endIdx !== -1) {
       prefix = body.slice(0, endIdx + 5);
       body = body.slice(endIdx + 5);
@@ -142,7 +144,7 @@ export function replaceNoteHeading(content: string, newTitle: string): string {
     return `${prefix}# ${trimmed}\n\n`;
   }
 
-  if (/^#\s+/.test(lines[firstNonEmpty])) {
+  if (/^\s{0,3}#\s+/.test(lines[firstNonEmpty])) {
     lines[firstNonEmpty] = `# ${trimmed}`;
     return `${prefix}${lines.join("\n")}`;
   }

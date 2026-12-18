@@ -43,6 +43,7 @@ export function TemplatesModal({
   const renameInputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const submittingRef = useRef(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -111,8 +112,10 @@ export function TemplatesModal({
   }, [open, creating, renamingId, onClose]);
 
   const handleCreate = async () => {
+    if (submittingRef.current) return;
     const trimmed = newName.trim();
     if (!trimmed) return;
+    submittingRef.current = true;
     try {
       const existing = templates.find(
         (t) => t.name.toLowerCase() === trimmed.toLowerCase(),
@@ -131,15 +134,19 @@ export function TemplatesModal({
       toast.error(
         typeof err === "string" ? err : "Failed to create template",
       );
+    } finally {
+      submittingRef.current = false;
     }
   };
 
   const handleCommitRename = async (tpl: NoteTemplate) => {
+    if (submittingRef.current) return;
     const trimmed = renameValue.trim();
     if (!trimmed || trimmed === tpl.name) {
       setRenamingId(null);
       return;
     }
+    submittingRef.current = true;
     try {
       await saveTemplate(trimmed, tpl.content, tpl.id);
       setRenamingId(null);
@@ -150,6 +157,8 @@ export function TemplatesModal({
       toast.error(
         typeof err === "string" ? err : "Failed to rename template",
       );
+    } finally {
+      submittingRef.current = false;
     }
   };
 

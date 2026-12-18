@@ -563,8 +563,10 @@ export function AppearanceSettingsSection() {
           <SettingsRow
             title="Spellcheck"
             description="Underline misspelled words while writing."
+            htmlFor="spellcheck-toggle"
           >
             <ToggleSwitch
+              id="spellcheck-toggle"
               checked={spellCheck}
               onChange={setSpellCheck}
               ariaLabel="Toggle spellcheck"

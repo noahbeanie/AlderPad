@@ -65,9 +65,12 @@ export function ChangelogModal({
 
   useEffect(() => {
     contentRef.current?.scrollTo({ top: 0 });
-    const activeBtn = dialogRef.current?.querySelector<HTMLElement>(
+    const candidates = dialogRef.current?.querySelectorAll<HTMLElement>(
       '[aria-current="page"], [role="tab"][aria-selected="true"]',
     );
+    const activeBtn = candidates
+      ? Array.from(candidates).find((el) => el.offsetParent !== null)
+      : undefined;
     activeBtn?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [selectedIndex, open]);
 
@@ -121,7 +124,11 @@ export function ChangelogModal({
         if (!focusable?.length) return;
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
+        if (
+          e.shiftKey &&
+          (document.activeElement === first ||
+            document.activeElement === dialogRef.current)
+        ) {
           e.preventDefault();
           last.focus();
         } else if (!e.shiftKey && document.activeElement === last) {

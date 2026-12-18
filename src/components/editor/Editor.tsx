@@ -32,24 +32,6 @@ import { toast } from "sonner";
 import { isMac, isWindows } from "../../lib/platform";
 import { useShortcuts } from "../../context/ThemeContext";
 import { matchesShortcut } from "../../lib/shortcuts";
-
-// Prepend https:// if no protocol is present
-function normalizeUrl(url: string): string {
-  const trimmed = url.trim();
-  if (!trimmed) return trimmed;
-  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
-}
-
-// Validate URL scheme for safe opening
-function isAllowedUrlScheme(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return ["http:", "https:", "mailto:"].includes(parsed.protocol);
-  } catch {
-    return false;
-  }
-}
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Menu, MenuItem, PredefinedMenuItem } from "@tauri-apps/api/menu";
 import { useOptionalNotes } from "../../context/NotesContext";
@@ -72,7 +54,15 @@ import { BubbleMenuBar } from "./BubbleMenuBar";
 import { TableControls } from "./TableControls";
 import { TableOfContents } from "./TableOfContents";
 import { BacklinksPanel } from "./BacklinksPanel";
-import { cn, cleanTitle, slugifyHeading } from "../../lib/utils";
+import {
+  cn,
+  cleanTitle,
+  slugifyHeading,
+  normalizeUrl,
+  isAllowedUrlScheme,
+  getSafeExternalUrl,
+  isSafeRelativeAssetPath,
+} from "../../lib/utils";
 import { resolveWikilink } from "../../lib/wikilinks";
 import { plainTextFromMarkdown } from "../../lib/plainText";
 import { Button, IconButton, Tooltip } from "../ui";
@@ -205,6 +195,8 @@ const SearchHighlight = Extension.create<SearchHighlightOptions>({
 
 // Data source for preview mode — bypasses NotesContext
 export interface PreviewModeData {
+  /** Relative note ID when rendered inside a vault split pane (falls back to `filePath`). */
+  id?: string;
   content: string | null;
   title: string;
   filePath: string;
@@ -333,7 +325,7 @@ export function Editor({
     : previewMode
       ? previewMode.content !== null
         ? {
-            id: previewMode.filePath,
+            id: previewMode.id ?? previewMode.filePath,
             title: previewMode.title,
             content: previewMode.content,
             path: previewMode.filePath,
@@ -409,6 +401,8 @@ export function Editor({
   const needsSidebarDelay = focusMode && sidebarVisible;
   // Source mode state
   const [sourceMode, setSourceMode] = useState(false);
+  const sourceModeRef = useRef(false);
+  sourceModeRef.current = sourceMode;
   const [sourceContent, setSourceContent] = useState("");
   const sourceTimeoutRef = useRef<number | null>(null);
   const sourceContentRef = useRef("");
@@ -831,6 +825,11 @@ export function Editor({
               handler: ({ state, range, match, commands }) => {
                 const [, text, rawUrl] = match;
                 const url = normalizeUrl(rawUrl);
+                const isSafe =
+                  url.startsWith("#") ||
+                  (/^assets\//i.test(url) && isSafeRelativeAssetPath(url)) ||
+                  isAllowedUrlScheme(url);
+                if (!isSafe) return;
                 commands.command(({ tr }) => {
                   const linkMark = state.schema.marks.link.create({
                     href: url,
@@ -1159,7 +1158,7 @@ export function Editor({
       if (searchOpenRef.current) {
         setSearchDocRevision((v) => v + 1);
       }
-      if (isLoadingRef.current) return;
+      if (isLoadingRef.current || sourceModeRef.current) return;
       scheduleSave();
     },
     onSelectionUpdate: () => {
@@ -1177,7 +1176,7 @@ export function Editor({
   // Track the last save (note ID and content) to detect our own saves vs external changes
   const lastSaveRef = useRef<{ noteId: string; content: string } | null>(null);
   // Track reloadVersion to detect manual refreshes
-  const lastReloadVersionRef = useRef(0);
+  const lastReloadVersionRef = useRef(reloadVersion);
 
   // Sync spellcheck attribute live when toggled in Settings
   useEffect(() => {
@@ -1403,7 +1402,13 @@ export function Editor({
         const rawHref = (link.getAttribute("href") ?? "").trim();
         // Smooth-scroll to matching heading on click for inline TOC (#slug) links
         if (rawHref.startsWith("#")) {
-          const targetSlug = decodeURIComponent(rawHref.slice(1)).toLowerCase();
+          let targetSlug = rawHref.slice(1);
+          try {
+            targetSlug = decodeURIComponent(targetSlug);
+          } catch {
+            // Keep raw slug on malformed percent-encoding
+          }
+          targetSlug = targetSlug.toLowerCase();
           if (targetSlug) {
             let foundPos: number | null = null;
             editor.state.doc.descendants((node, pos) => {
@@ -1448,8 +1453,9 @@ export function Editor({
           }
           // Web / mailto links
           const normalizedHref = normalizeUrl(rawHref);
-          if (isAllowedUrlScheme(normalizedHref)) {
-            invoke("open_url_safe", { url: normalizedHref }).catch((error) =>
+          const safeHref = getSafeExternalUrl(normalizedHref);
+          if (safeHref) {
+            invoke("open_url_safe", { url: safeHref }).catch((error) =>
               console.error("Failed to open link:", error),
             );
           } else {
@@ -1488,8 +1494,8 @@ export function Editor({
         loadedNoteIdRef.current = currentNote.id;
         loadedModifiedRef.current = currentNote.modified;
         lastSaveRef.current = null;
-        // If user typed during the rename, flush with the now-correct ID
-        if (needsSaveRef.current) {
+        // If user typed during the rename (WYSIWYG or Source Mode), flush with the now-correct ID
+        if (needsSaveRef.current || sourceNeedsSaveRef.current) {
           flushPendingSave();
         }
         return;
@@ -1517,6 +1523,11 @@ export function Editor({
         // Manual reload (Refresh / Cmd+R / AI Edit) - update BOTH TipTap AND Source Mode
         lastReloadVersionRef.current = reloadVersion;
         loadedModifiedRef.current = currentNote.modified;
+        if (saveTimeoutRef.current) {
+          clearTimeout(saveTimeoutRef.current);
+          saveTimeoutRef.current = null;
+        }
+        needsSaveRef.current = false;
         if (sourceTimeoutRef.current) {
           clearTimeout(sourceTimeoutRef.current);
           sourceTimeoutRef.current = null;
@@ -1561,6 +1572,7 @@ export function Editor({
 
     loadedNoteIdRef.current = loadingNoteId;
     loadedModifiedRef.current = currentNote.modified;
+    lastReloadVersionRef.current = reloadVersion;
 
     isLoadingRef.current = true;
 
@@ -1765,6 +1777,15 @@ export function Editor({
         onSubmit: (url: string, text?: string) => {
           const normalizedUrl = normalizeUrl(url);
           if (normalizedUrl) {
+            const isSafe =
+              normalizedUrl.startsWith("#") ||
+              (/^assets\//i.test(normalizedUrl) &&
+                isSafeRelativeAssetPath(normalizedUrl)) ||
+              isAllowedUrlScheme(normalizedUrl);
+            if (!isSafe) {
+              toast.error("Cannot add links with this URL scheme");
+              return;
+            }
             if (text !== undefined) {
               const displayText = text.trim() || url.trim() || normalizedUrl;
               if (existingUrl && !hasSelection) {
@@ -2124,16 +2145,23 @@ export function Editor({
     }
   }, [currentNote?.id, editor, updateSearchDecorations]);
 
-  // Listen for external flush-editor-save requests (e.g. before AI Edit or Preview Save-to-Folder)
+  // Listen for external flush-editor-save requests (AI Edit, folder switch, window close, rename)
   useEffect(() => {
-    if (isSplitPane) return;
     const handler = (event: Event) => {
       const detail = (
-        event as CustomEvent<{ resolve?: () => void }>
+        event as CustomEvent<{
+          resolve?: () => void;
+          promises?: Promise<void>[];
+        }>
       ).detail;
-      void flushPendingSave().finally(() => {
-        detail?.resolve?.();
-      });
+      const p = flushPendingSave();
+      if (Array.isArray(detail?.promises)) {
+        detail.promises.push(p);
+      } else if (!isSplitPane && detail?.resolve) {
+        void p.finally(() => {
+          detail.resolve?.();
+        });
+      }
     };
     window.addEventListener("flush-editor-save", handler);
     return () => window.removeEventListener("flush-editor-save", handler);
@@ -2280,7 +2308,13 @@ export function Editor({
 
     if (!sourceMode) {
       // === Entering source mode (TipTap → textarea) ===
-      // Cancel any pending WYSIWYG autosave so it cannot overwrite edits made in Source Mode
+      // Blur any active input inside the editor (e.g. ToggleBlock summary) so its buffered value commits first
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (activeEl && editor.view.dom.contains(activeEl) && activeEl !== editor.view.dom) {
+        activeEl.blur();
+      }
+      // Cancel any pending WYSIWYG autosave timer and carry its dirty state into Source Mode
+      const hadPendingSave = needsSaveRef.current;
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current);
         saveTimeoutRef.current = null;
@@ -2329,8 +2363,25 @@ export function Editor({
       }
 
       sourceModeTransitionRef.current = { topBlockIndex, cursorBlockIndex, md };
+      sourceContentRef.current = md;
       setSourceContent(md);
+      sourceModeRef.current = true;
       setSourceMode(true);
+      if (hadPendingSave && loadedNoteIdRef.current) {
+        sourceNeedsSaveRef.current = true;
+        const savingNoteId = loadedNoteIdRef.current;
+        if (sourceTimeoutRef.current) {
+          clearTimeout(sourceTimeoutRef.current);
+        }
+        sourceTimeoutRef.current = window.setTimeout(() => {
+          sourceTimeoutRef.current = null;
+          if (sourceNeedsSaveRef.current && loadedNoteIdRef.current === savingNoteId) {
+            sourceNeedsSaveRef.current = false;
+            lastSaveRef.current = { noteId: savingNoteId, content: sourceContentRef.current };
+            void saveNoteRef.current(sourceContentRef.current, savingNoteId);
+          }
+        }, 300);
+      }
     } else {
       // === Exiting source mode (textarea → TipTap) ===
       const textarea = container?.querySelector(

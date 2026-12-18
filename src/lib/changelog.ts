@@ -16,7 +16,9 @@ export function parseChangelog(markdown: string): ChangelogEntry[] {
     null;
 
   const headingRegex =
-    /^##\s+\[?v?([^\]\s]+)\]?(?:\s+[-–—]\s+(\S+))?\s*$/;
+    /^##\s+\[?v?([^\]\s]+)\]?(?:\([^)]+\))?(?:\s+[-–—]\s+(\S+))?(?:\s+.*)?$/;
+
+  const linkDefRegex = /^\[[^\]]+\]:\s+\S+/;
 
   const flush = () => {
     if (!current) return;
@@ -43,7 +45,7 @@ export function parseChangelog(markdown: string): ChangelogEntry[] {
       continue;
     }
 
-    if (current) {
+    if (current && !linkDefRegex.test(line.trim())) {
       current.lines.push(line);
     }
   }

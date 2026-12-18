@@ -23,6 +23,7 @@ import { SpinnerIcon } from "./components/icons";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isMac, isWindows } from "./lib/platform";
 import { matchesShortcut } from "./lib/shortcuts";
+import { flushAllEditors } from "./lib/utils";
 import { saveTemplate, type NoteTemplate } from "./lib/templates";
 import type { SettingsTab } from "./components/settings";
 
@@ -175,6 +176,7 @@ function AppContent() {
     let cancelled = false;
     let unlisten: (() => void) | undefined;
     listen<string>("set-notes-folder", async (event) => {
+      await flushAllEditors();
       setEditingTemplate(null);
       setSplitNoteId(null);
       if (focusModeRef.current) {
@@ -210,6 +212,13 @@ function AppContent() {
     const onOpenSplitNote = (e: Event) => {
       const noteId = (e as CustomEvent<string>).detail;
       if (!noteId) return;
+      if (noteId === currentNoteRef.current?.id) {
+        toast.info("That note is already open in the main editor", {
+          id: "split-same-note",
+          duration: 2000,
+        });
+        return;
+      }
       setView("notes");
       if (focusModeRef.current) {
         setFocusMode(false);
@@ -217,11 +226,38 @@ function AppContent() {
       }
       setSplitNoteId(noteId);
     };
+    const onNoteIdChanged = (e: Event) => {
+      const detail = (
+        e as CustomEvent<{
+          oldId?: string;
+          newId?: string;
+          oldPrefix?: string;
+          newPrefix?: string;
+        }>
+      ).detail;
+      if (!detail) return;
+      setSplitNoteId((prev) => {
+        if (!prev) return prev;
+        if (detail.oldId && detail.newId && prev === detail.oldId) {
+          return detail.newId;
+        }
+        if (
+          detail.oldPrefix &&
+          detail.newPrefix &&
+          prev.startsWith(detail.oldPrefix)
+        ) {
+          return `${detail.newPrefix}${prev.slice(detail.oldPrefix.length)}`;
+        }
+        return prev;
+      });
+    };
     window.addEventListener("filter-by-tag", onFilterByTag);
     window.addEventListener("open-split-note", onOpenSplitNote);
+    window.addEventListener("note-id-changed", onNoteIdChanged);
     return () => {
       window.removeEventListener("filter-by-tag", onFilterByTag);
       window.removeEventListener("open-split-note", onOpenSplitNote);
+      window.removeEventListener("note-id-changed", onNoteIdChanged);
     };
   }, []);
 
@@ -250,8 +286,19 @@ function AppContent() {
   }, []);
 
   const toggleSplitView = useCallback(() => {
-    setSplitNoteId((prev) => (prev ? null : selectedNoteId));
-  }, [selectedNoteId]);
+    setSplitNoteId((prev) => {
+      if (prev) return null;
+      const other = notes.find((n) => n.id !== selectedNoteId);
+      if (!other) {
+        toast.info("Open or create another note to compare side by side", {
+          id: "split-need-two",
+          duration: 2200,
+        });
+        return null;
+      }
+      return other.id;
+    });
+  }, [notes, selectedNoteId]);
 
   const toggleFocusMode = useCallback(() => {
     const currentlyFocused = focusModeRef.current;
@@ -270,6 +317,7 @@ function AppContent() {
     setSettingsInitialTab(undefined);
     setPaletteOpen(false);
     setSearchOpen(false);
+    setInitialSearchTag(null);
     setTemplatesOpen(false);
     setShortcutsOpen(false);
     setView((prev) => (prev === "settings" ? "notes" : "settings"));
@@ -300,6 +348,7 @@ function AppContent() {
 
       const target = e.target as HTMLElement;
       const isInEditor = !!target.closest(".ProseMirror");
+      const isInSplitEditor = !!target.closest("[data-split-pane]");
       const isInInput =
         target.tagName === "INPUT" ||
         target.tagName === "TEXTAREA" ||
@@ -323,6 +372,7 @@ function AppContent() {
       // (which stays "" until the 500ms autosave debounce fires)
       const isEditorEmpty =
         isInEditor &&
+        !isInSplitEditor &&
         (editorRef.current
           ? editorRef.current.isEmpty
           : currentNoteRef.current?.content.trim() === "");
@@ -443,7 +493,7 @@ function AppContent() {
         (!selectedNoteId && matchesShortcut(e, getShortcut("findInNote")))
       ) {
         e.preventDefault();
-        setSearchOpen(true);
+        handleOpenSearch();
         return;
       }
 
@@ -473,6 +523,7 @@ function AppContent() {
         selectedNoteId &&
         !isInInput &&
         !isInButton &&
+        !isInSplitEditor &&
         (e.key === "Delete" ||
           (e.key === "Backspace" && (e.metaKey || e.ctrlKey))) &&
         (!isInEditor || isEditorEmpty)
@@ -504,13 +555,16 @@ function AppContent() {
       }
 
       // Arrow keys for note navigation
-      // Skip if folder tree view or any open dropdown/menu is handling its own navigation
-      const isInFolderTree = !!(e.target as HTMLElement).closest("[data-folder-tree]");
+      // Skip if folder tree view, flat note list, or any open dropdown/menu is handling its own navigation
+      const isInFolderTree = !!(e.target as HTMLElement).closest(
+        "[data-folder-tree], [data-note-list]",
+      );
       if (
         displayItems.length > 0 &&
         (e.key === "ArrowDown" || e.key === "ArrowUp") &&
         ((!isInEditor && !isInInput && !isInButton) || isEditorEmpty) &&
-        !isInFolderTree
+        !isInFolderTree &&
+        !isInSplitEditor
       ) {
         e.preventDefault();
         const currentIndex = displayItems.findIndex(
@@ -710,6 +764,7 @@ function AppContent() {
                 onReset={() => setSplitNoteId(null)}
               >
                 <SplitEditorPane
+                  key={splitNoteId}
                   noteId={splitNoteId}
                   onNoteIdChange={setSplitNoteId}
                   onClose={() => setSplitNoteId(null)}
@@ -724,7 +779,7 @@ function AppContent() {
       {/* Backdrop for command palette */}
       {paletteOpen && (
         <div
-          className="fixed inset-0 bg-black/45 dark:bg-black/65 backdrop-blur-xs z-40 animate-fade-in"
+          className="fixed inset-0 bg-black/45 dark:bg-black/65 backdrop-blur-xs z-40 animate-fade-in print:hidden"
           onClick={handleClosePalette}
         />
       )}
@@ -771,6 +826,34 @@ function AppContent() {
 
 function WindowCloseShortcut() {
   const { getShortcut } = useShortcuts();
+  const isFlushingCloseRef = useRef(false);
+
+  // Flush pending debounced saves across all mounted editors before closing the window
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    const win = getCurrentWindow();
+    win
+      .onCloseRequested(async (event) => {
+        if (isFlushingCloseRef.current) return;
+        event.preventDefault();
+        isFlushingCloseRef.current = true;
+        try {
+          await flushAllEditors();
+        } finally {
+          await win.close().catch(console.error);
+        }
+      })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

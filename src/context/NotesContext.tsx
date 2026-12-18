@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import type { Note, NoteMetadata } from "../types/note";
 import * as notesService from "../services/notes";
 import type { SearchResult } from "../services/notes";
-import { cleanTitle } from "../lib/utils";
+import { cleanTitle, flushAllEditors, getErrorMessage } from "../lib/utils";
 import { replaceNoteHeading } from "../lib/wikilinks";
 import { formatToday } from "../lib/templates";
 
@@ -45,7 +45,7 @@ interface NotesActionsContextValue {
   createNoteWithContent: (content: string, targetFolder?: string) => Promise<void>;
   openDailyNote: () => Promise<void>;
   consumePendingNewNote: (id: string) => boolean;
-  saveNote: (content: string, noteId?: string) => Promise<void>;
+  saveNote: (content: string, noteId?: string) => Promise<Note | null>;
   deleteNote: (id: string) => Promise<void>;
   restoreTrashedNote: (trashId: string, restorePin?: boolean) => Promise<void>;
   duplicateNote: (id: string) => Promise<void>;
@@ -110,7 +110,27 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     historyRef.current = historyRef.current.map((id) =>
       id === oldId ? newId : id,
     );
+    window.dispatchEvent(
+      new CustomEvent("note-id-changed", { detail: { oldId, newId } }),
+    );
   }, []);
+
+  const remapHistoryPrefix = useCallback(
+    (oldPrefix: string, newPrefix: string) => {
+      if (oldPrefix === newPrefix) return;
+      historyRef.current = historyRef.current.map((id) =>
+        id.startsWith(oldPrefix)
+          ? `${newPrefix}${id.slice(oldPrefix.length)}`
+          : id,
+      );
+      window.dispatchEvent(
+        new CustomEvent("note-id-changed", {
+          detail: { oldPrefix, newPrefix },
+        }),
+      );
+    },
+    [],
+  );
 
   // Track recently saved/moved note IDs with expiry timestamps so overlapping saves/moves
   // never race with uncoordinated setTimeout deletes
@@ -132,6 +152,9 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   // Ref to access selectedNoteId in file watcher without re-registering listener
   const selectedNoteIdRef = useRef<string | null>(null);
   selectedNoteIdRef.current = selectedNoteId;
+  // Ref to access currentNote without stale closures during overlapping saves
+  const currentNoteRef = useRef<Note | null>(null);
+  currentNoteRef.current = currentNote;
   // Ref to access notes in search callback without re-creating it on every notes change
   const notesRef = useRef<NoteMetadata[]>([]);
   notesRef.current = notes;
@@ -187,7 +210,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       if (pendingNewNoteIdRef.current !== id) {
         pendingNewNoteIdRef.current = null;
       }
-      // Set selected ID immediately for responsive UI
+      // Set selected ID immediately for responsive UI (and sync ref for rapid goBack/goForward)
+      selectedNoteIdRef.current = id;
       setSelectedNoteId(id);
       persistLastNoteId(id);
       setHasExternalChanges(false);
@@ -202,10 +226,11 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       }
       const note = await notesService.readNote(id);
       if (requestId !== selectRequestIdRef.current) return;
+      currentNoteRef.current = note;
       setCurrentNote(note);
     } catch (err) {
       if (requestId !== selectRequestIdRef.current) return;
-      setError(err instanceof Error ? err.message : "Failed to load note");
+      setError(getErrorMessage(err, "Failed to load note"));
     }
   }, []);
 
@@ -380,10 +405,11 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const saveNote = useCallback(
-    async (content: string, noteId?: string) => {
-      // Use provided noteId (for flush saves) or fall back to currentNote.id
-      const savingNoteId = noteId || currentNote?.id;
-      if (!savingNoteId) return;
+    async (content: string, noteId?: string): Promise<Note | null> => {
+      // Use provided noteId (for flush saves) or fall back to latest currentNoteRef.id
+      const liveCurrent = currentNoteRef.current;
+      const savingNoteId = noteId || liveCurrent?.id;
+      if (!savingNoteId) return null;
       let updatedId: string | null = null;
 
       try {
@@ -391,17 +417,29 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         markRecentlySaved(savingNoteId);
 
         const expectedModified =
-          currentNote?.id === savingNoteId ? currentNote.modified : undefined;
+          liveCurrent?.id === savingNoteId ? liveCurrent.modified : undefined;
         const updated = await notesService.saveNote(
           savingNoteId,
           content,
           expectedModified,
         );
         updatedId = updated.id;
+        // Refresh TTL after async save finishes (protects slow SMB/kio-fuse mounts)
+        markRecentlySaved(savingNoteId);
+        markRecentlySaved(updated.id);
 
-        // If the note was renamed (ID changed), also mark the new ID and update search results
+        // Update active note state immediately before settings transfer so UI never points at a deleted ID
+        if (selectedNoteIdRef.current === savingNoteId) {
+          selectedNoteIdRef.current = updated.id;
+          currentNoteRef.current = updated;
+          setHasExternalChanges(false);
+          setCurrentNote(updated);
+          setSelectedNoteId(updated.id);
+          persistLastNoteId(updated.id);
+        }
+
+        // If the note was renamed (ID changed), remap history, search results, pin & order
         if (updated.id !== savingNoteId) {
-          markRecentlySaved(updated.id);
           remapHistoryId(savingNoteId, updated.id);
           setSearchResults((prev) =>
             prev.map((r) =>
@@ -411,59 +449,58 @@ export function NotesProvider({ children }: { children: ReactNode }) {
             ),
           );
 
-          // Transfer pin status and custom note order entry to new ID
-          const currentSettings = await notesService.getSettings();
-          const pinnedIds = currentSettings.pinnedNoteIds || [];
-          const hasPin = pinnedIds.includes(savingNoteId);
-          const lastSlash = savingNoteId.lastIndexOf("/");
-          const folderKey = lastSlash > 0 ? savingNoteId.substring(0, lastSlash) : "";
-          const folderOrder = currentSettings.noteOrder?.[folderKey];
-          const hasOrder = !!folderOrder?.includes(savingNoteId);
-
-          if (hasPin || hasOrder) {
-            const updatedSettings = {
-              ...currentSettings,
-              ...(hasPin
-                ? {
-                    pinnedNoteIds: pinnedIds.map((id) =>
-                      id === savingNoteId ? updated.id : id,
-                    ),
-                  }
-                : {}),
-              ...(hasOrder && folderOrder
-                ? {
-                    noteOrder: {
-                      ...currentSettings.noteOrder,
-                      [folderKey]: folderOrder.map((id) =>
+          try {
+            const lastSlash = savingNoteId.lastIndexOf("/");
+            const folderKey = lastSlash > 0 ? savingNoteId.substring(0, lastSlash) : "";
+            let changed = false;
+            await notesService.patchSettings((currentSettings) => {
+              const pinnedIds = currentSettings.pinnedNoteIds || [];
+              const hasPin = pinnedIds.includes(savingNoteId);
+              const folderOrder = currentSettings.noteOrder?.[folderKey];
+              const hasOrder = !!folderOrder?.includes(savingNoteId);
+              if (!hasPin && !hasOrder) return currentSettings;
+              changed = true;
+              return {
+                ...currentSettings,
+                ...(hasPin
+                  ? {
+                      pinnedNoteIds: pinnedIds.map((id) =>
                         id === savingNoteId ? updated.id : id,
                       ),
-                    },
-                  }
-                : {}),
-            };
-            await notesService.updateSettings(updatedSettings);
-            setSettingsRevision((v) => v + 1);
+                    }
+                  : {}),
+                ...(hasOrder && folderOrder
+                  ? {
+                      noteOrder: {
+                        ...currentSettings.noteOrder,
+                        [folderKey]: folderOrder.map((id) =>
+                          id === savingNoteId ? updated.id : id,
+                        ),
+                      },
+                    }
+                  : {}),
+              };
+            });
+            if (changed) {
+              setSettingsRevision((v) => v + 1);
+            }
+          } catch (settingsErr) {
+            console.error("Failed to transfer pin/order on rename:", settingsErr);
           }
-        }
-
-        // Only update state and clear external changes if we're still on the same note we started saving
-        if (selectedNoteIdRef.current === savingNoteId) {
-          setHasExternalChanges(false);
-          setCurrentNote(updated);
-          setSelectedNoteId(updated.id);
-          persistLastNoteId(updated.id);
         }
 
         // Schedule refresh with debounce - avoids blocking typing during rapid saves
         scheduleRefresh();
+        return updated;
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to save note");
+        setError(getErrorMessage(err, "Failed to save note"));
         // Clean up immediately on error to avoid leaving stale entries
         recentlySavedRef.current.delete(savingNoteId);
         if (updatedId) recentlySavedRef.current.delete(updatedId);
+        return null;
       }
     },
-    [currentNote, scheduleRefresh, persistLastNoteId, markRecentlySaved]
+    [scheduleRefresh, persistLastNoteId, markRecentlySaved, remapHistoryId]
   );
 
   const restoreTrashedNote = useCallback(
@@ -636,11 +673,16 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     async (id: string, newTitle: string) => {
       const trimmed = newTitle.trim();
       if (!trimmed) return;
+      // Flush any buffered editor edits first so rename never reads stale disk content
+      await flushAllEditors();
       const existing = await notesService.readNote(id);
       const updatedContent = replaceNoteHeading(existing.content, trimmed);
       if (updatedContent === existing.content) return;
-      await saveNote(updatedContent, id);
-      if (selectedNoteIdRef.current === id) {
+      const saved = await saveNote(updatedContent, id);
+      if (!saved) {
+        throw new Error("Failed to rename note");
+      }
+      if (selectedNoteIdRef.current === saved.id) {
         setReloadVersion((v) => v + 1);
       }
     },
@@ -726,15 +768,13 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const reorderNotes = useCallback(
     async (folderPath: string, orderedIds: string[]) => {
       try {
-        const currentSettings = await notesService.getSettings();
-        const updatedSettings = {
+        await notesService.patchSettings((currentSettings) => ({
           ...currentSettings,
           noteOrder: {
             ...(currentSettings.noteOrder || {}),
             [folderPath]: orderedIds,
           },
-        };
-        await notesService.updateSettings(updatedSettings);
+        }));
         setSettingsRevision((v) => v + 1);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to reorder notes");
@@ -825,8 +865,12 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     async (path: string) => {
       try {
         await notesService.deleteFolder(path);
+        const prefix = path + "/";
+        setSearchResults((prev) => prev.filter((r) => !r.id.startsWith(prefix)));
         // If the selected note was inside the deleted folder, clear selection outside updater
-        if (selectedNoteIdRef.current?.startsWith(path + "/")) {
+        if (selectedNoteIdRef.current?.startsWith(prefix)) {
+          selectedNoteIdRef.current = null;
+          currentNoteRef.current = null;
           setSelectedNoteId(null);
           setCurrentNote(null);
           persistLastNoteId(null);
@@ -866,36 +910,43 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         }
 
         await notesService.renameFolder(oldPath, newName);
+        remapHistoryPrefix(oldPrefix, newPrefix);
+        setSearchResults((prev) =>
+          prev.map((r) =>
+            r.id.startsWith(oldPrefix)
+              ? { ...r, id: newPrefix + r.id.substring(oldPrefix.length) }
+              : r,
+          ),
+        );
 
         const prevId = selectedNoteIdRef.current;
         if (prevId && prevId.startsWith(oldPrefix)) {
           const newId = newPrefix + prevId.substring(oldPrefix.length);
           const requestId = ++selectRequestIdRef.current;
+          selectedNoteIdRef.current = newId;
           setSelectedNoteId(newId);
           persistLastNoteId(newId);
           setHasExternalChanges(false);
           try {
             const note = await notesService.readNote(newId);
             if (selectRequestIdRef.current === requestId) {
+              currentNoteRef.current = note;
               setCurrentNote(note);
             }
           } catch (err) {
-            setError(
-              err instanceof Error ? err.message : "Failed to read renamed note",
-            );
+            setError(getErrorMessage(err, "Failed to read renamed note"));
           }
         }
 
         await refreshNotes();
         setSettingsRevision((v) => v + 1);
       } catch (err) {
-        const msg =
-          err instanceof Error ? err.message : String(err || "Failed to rename folder");
+        const msg = getErrorMessage(err, "Failed to rename folder");
         setError(msg);
         throw err instanceof Error ? err : new Error(msg);
       }
     },
-    [refreshNotes, persistLastNoteId, markRecentlySaved]
+    [refreshNotes, persistLastNoteId, markRecentlySaved, remapHistoryPrefix]
   );
 
   const moveNoteAction = useCallback(
@@ -904,34 +955,37 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         markRecentlySaved(id);
         const newId = await notesService.moveNote(id, targetFolder);
         markRecentlySaved(newId);
+        remapHistoryId(id, newId);
+        setSearchResults((prev) =>
+          prev.map((r) => (r.id === id ? { ...r, id: newId } : r)),
+        );
 
         if (selectedNoteIdRef.current === id) {
           const requestId = ++selectRequestIdRef.current;
+          selectedNoteIdRef.current = newId;
           setSelectedNoteId(newId);
           persistLastNoteId(newId);
           setHasExternalChanges(false);
           try {
             const note = await notesService.readNote(newId);
             if (selectRequestIdRef.current === requestId) {
+              currentNoteRef.current = note;
               setCurrentNote(note);
             }
           } catch (err) {
-            setError(
-              err instanceof Error ? err.message : "Failed to read moved note",
-            );
+            setError(getErrorMessage(err, "Failed to read moved note"));
           }
         }
 
         await refreshNotes();
         setSettingsRevision((v) => v + 1);
       } catch (err) {
-        const msg =
-          err instanceof Error ? err.message : String(err || "Failed to move note");
+        const msg = getErrorMessage(err, "Failed to move note");
         setError(msg);
         throw err instanceof Error ? err : new Error(msg);
       }
     },
-    [refreshNotes, persistLastNoteId, markRecentlySaved]
+    [refreshNotes, persistLastNoteId, markRecentlySaved, remapHistoryId]
   );
 
   const moveFolderAction = useCallback(
@@ -954,40 +1008,49 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         }
 
         await notesService.moveFolder(path, targetParent);
+        remapHistoryPrefix(oldPrefix, newPrefix);
+        setSearchResults((prev) =>
+          prev.map((r) =>
+            r.id.startsWith(oldPrefix)
+              ? { ...r, id: newPrefix + r.id.substring(oldPrefix.length) }
+              : r,
+          ),
+        );
 
         const prevId = selectedNoteIdRef.current;
         if (prevId && prevId.startsWith(oldPrefix)) {
           const newId = newPrefix + prevId.substring(oldPrefix.length);
           const requestId = ++selectRequestIdRef.current;
+          selectedNoteIdRef.current = newId;
           setSelectedNoteId(newId);
           persistLastNoteId(newId);
           setHasExternalChanges(false);
           try {
             const note = await notesService.readNote(newId);
             if (selectRequestIdRef.current === requestId) {
+              currentNoteRef.current = note;
               setCurrentNote(note);
             }
           } catch (err) {
-            setError(
-              err instanceof Error ? err.message : "Failed to read moved note",
-            );
+            setError(getErrorMessage(err, "Failed to read moved note"));
           }
         }
 
         await refreshNotes();
         setSettingsRevision((v) => v + 1);
       } catch (err) {
-        const msg =
-          err instanceof Error ? err.message : String(err || "Failed to move folder");
+        const msg = getErrorMessage(err, "Failed to move folder");
         setError(msg);
         throw err instanceof Error ? err : new Error(msg);
       }
     },
-    [refreshNotes, persistLastNoteId, markRecentlySaved]
+    [refreshNotes, persistLastNoteId, markRecentlySaved, remapHistoryPrefix]
   );
 
   const setNotesFolder = useCallback(async (path: string) => {
     try {
+      // Flush pending edits into the current folder before switching the backend vault root
+      await flushAllEditors();
       await notesService.setNotesFolder(path);
       // Read back the canonical resolved/mounted local path (e.g. expanded '~' or kio-fuse mount)
       const resolvedPath = (await notesService.getNotesFolder()) || path;
@@ -1148,11 +1211,11 @@ export function NotesProvider({ children }: { children: ReactNode }) {
           } catch {
             // Ignore restore failure
           }
-          // Start file watcher
-          await notesService.startFileWatcher();
+          // Start file watcher (best-effort — network/SMB mounts may not support watching)
+          await notesService.startFileWatcher().catch(() => {});
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to initialize");
+        setError(getErrorMessage(err, "Failed to initialize"));
       } finally {
         setIsLoading(false);
       }

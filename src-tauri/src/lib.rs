@@ -38,70 +38,150 @@ fn file_created_secs(metadata: Option<&std::fs::Metadata>, fallback: i64) -> i64
         .unwrap_or(fallback)
 }
 
+/// Split optional leading YAML frontmatter (`---` ... `---` on strict delimiter lines)
+/// from `content`, returning `(Some(frontmatter_body), remaining_body)` or `(None, content)`.
+/// Strips an optional leading UTF-8 BOM only when checking for frontmatter.
+fn split_frontmatter(content: &str) -> (Option<&str>, &str) {
+    let without_bom = content.strip_prefix('\u{FEFF}').unwrap_or(content);
+    let Some(after_open_dashes) = without_bom.strip_prefix("---") else {
+        return (None, content);
+    };
+    let Some(open_nl) = after_open_dashes.find('\n') else {
+        return (None, content);
+    };
+    let open_rest = after_open_dashes[..open_nl].trim_end_matches('\r');
+    if !open_rest.chars().all(|c| c == ' ' || c == '\t') {
+        return (None, content);
+    }
+
+    let rest = &after_open_dashes[open_nl + 1..];
+    let mut offset = 0usize;
+    while offset <= rest.len() {
+        let line_end = rest[offset..]
+            .find('\n')
+            .map(|i| offset + i)
+            .unwrap_or(rest.len());
+        let line_no_cr = rest[offset..line_end].trim_end_matches('\r');
+        if let Some(after_close) = line_no_cr.strip_prefix("---") {
+            if after_close.chars().all(|c| c == ' ' || c == '\t') {
+                let fm = &rest[..offset];
+                let body_start = if line_end < rest.len() {
+                    line_end + 1
+                } else {
+                    rest.len()
+                };
+                return (Some(fm), &rest[body_start..]);
+            }
+        }
+        if line_end == rest.len() {
+            break;
+        }
+        offset = line_end + 1;
+    }
+
+    (None, content)
+}
+
+/// Strip an unquoted trailing YAML `# comment` from a scalar/inline value.
+fn strip_yaml_comment(s: &str) -> &str {
+    let mut in_single = false;
+    let mut in_double = false;
+    let bytes = s.as_bytes();
+    for (i, &b) in bytes.iter().enumerate() {
+        match b {
+            b'\'' if !in_double => in_single = !in_single,
+            b'"' if !in_single && (i == 0 || bytes[i - 1] != b'\\') => in_double = !in_double,
+            b'#' if !in_single && !in_double && i > 0 && matches!(bytes[i - 1], b' ' | b'\t') => {
+                return s[..i].trim_end();
+            }
+            _ => {}
+        }
+    }
+    s.trim_end()
+}
+
 /// Extract normalized, deduplicated tags from YAML frontmatter (`tags:`) and inline `#tag` tokens.
-/// Skips fenced code blocks, inline code spans, headings (`# `), URLs (`https://...#anchor`),
-/// and hex colors (`#3d6347`) by requiring the first char after `#` to be an ASCII letter.
-fn extract_tags(content: &str) -> Vec<String> {
+/// Skips fenced code blocks, inline code spans, headings, markdown links, wikilinks, URLs,
+/// and 3/6/8-digit hex colors (e.g. `#ff8800`, `#a1b`).
+pub(crate) fn extract_tags(content: &str) -> Vec<String> {
     let mut tags: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     let normalized = content.replace("\r\n", "\n");
-    let mut body = normalized.as_str();
+    let (fm_opt, body) = split_frontmatter(&normalized);
 
     // 1. Parse optional YAML frontmatter `tags:` (inline `[a, b]` or multiline `- a`)
-    if let Some(rest) = normalized.strip_prefix("---\n") {
-        if let Some(end_idx) = rest.find("\n---") {
-            let fm = &rest[..end_idx];
-            let mut in_tags_list = false;
-            for line in fm.lines() {
-                let trimmed = line.trim();
-                if let Some(after) = trimmed.strip_prefix("tags:") {
-                    let after = after.trim();
-                    if let Some(inner) = after.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-                        for part in inner.split(',') {
-                            let t = part.trim().trim_matches(|c| c == '"' || c == '\'' || c == '#').to_lowercase();
-                            if !t.is_empty() && t.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
-                                tags.insert(t);
-                            }
-                        }
-                        in_tags_list = false;
-                    } else if after.is_empty() {
-                        in_tags_list = true;
-                    } else {
-                        for part in after.split([',', ' ']) {
-                            let t = part.trim().trim_matches(|c| c == '"' || c == '\'' || c == '#').to_lowercase();
-                            if !t.is_empty() && t.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
-                                tags.insert(t);
-                            }
-                        }
-                        in_tags_list = false;
-                    }
-                } else if in_tags_list {
-                    if let Some(item) = trimmed.strip_prefix("- ") {
-                        let t = item.trim().trim_matches(|c| c == '"' || c == '\'' || c == '#').to_lowercase();
+    if let Some(fm) = fm_opt {
+        let mut in_tags_list = false;
+        for line in fm.lines() {
+            let trimmed = line.trim();
+            if let Some(after_raw) = trimmed.strip_prefix("tags:") {
+                let after = strip_yaml_comment(after_raw.trim());
+                if let Some(inner) = after.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+                    for part in inner.split(',') {
+                        let t = part
+                            .trim()
+                            .trim_matches(|c| c == '"' || c == '\'' || c == '#')
+                            .to_lowercase();
                         if !t.is_empty() && t.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
                             tags.insert(t);
                         }
-                    } else if !trimmed.is_empty() {
-                        in_tags_list = false;
                     }
+                    in_tags_list = false;
+                } else if after.is_empty() {
+                    in_tags_list = true;
+                } else {
+                    for part in after.split([',', ' ']) {
+                        let t = part
+                            .trim()
+                            .trim_matches(|c| c == '"' || c == '\'' || c == '#')
+                            .to_lowercase();
+                        if !t.is_empty() && t.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
+                            tags.insert(t);
+                        }
+                    }
+                    in_tags_list = false;
+                }
+            } else if in_tags_list {
+                if let Some(item_raw) = trimmed.strip_prefix("- ") {
+                    let item = strip_yaml_comment(item_raw.trim());
+                    let t = item
+                        .trim()
+                        .trim_matches(|c| c == '"' || c == '\'' || c == '#')
+                        .to_lowercase();
+                    if !t.is_empty() && t.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
+                        tags.insert(t);
+                    }
+                } else if !trimmed.is_empty() && !trimmed.starts_with('#') {
+                    in_tags_list = false;
                 }
             }
-            let after_end = end_idx + 4;
-            body = rest[after_end..].strip_prefix('\n').unwrap_or(&rest[after_end..]);
         }
     }
 
-    // 2. Scan inline `#tag` tokens outside fenced code blocks and inline code spans
+    // 2. Scan inline `#tag` tokens outside fenced code blocks, inline code spans, headings, and links
     let mut in_fence = false;
     let mut fence_char = '`';
     let mut fence_len = 0usize;
 
-    for line in body.lines() {
+    for raw_line in body.lines() {
+        // Strip leading blockquote markers (`> `) so callouts/quotes are scanned accurately
+        let mut line = raw_line;
+        loop {
+            let s = line.trim_start();
+            if let Some(rest) = s.strip_prefix('>') {
+                line = rest.strip_prefix(' ').unwrap_or(rest);
+            } else {
+                break;
+            }
+        }
+
         let trimmed = line.trim_start();
         if !in_fence {
             if let Some(first) = trimmed.chars().next() {
                 if first == '`' || first == '~' {
                     let count = trimmed.chars().take_while(|&c| c == first).count();
-                    if count >= 3 {
+                    let info = &trimmed[count..];
+                    // CommonMark: backtick fence info strings cannot contain backticks
+                    if count >= 3 && (first == '~' || !info.contains('`')) {
                         in_fence = true;
                         fence_char = first;
                         fence_len = count;
@@ -130,14 +210,55 @@ fn extract_tags(content: &str) -> Vec<String> {
 
         let bytes = line.as_bytes();
         let mut i = 0usize;
-        let mut in_inline_code = false;
         while i < bytes.len() {
+            // Exact-run-length inline code span (`...`, ``...``, ```inline```)
             if bytes[i] == b'`' {
-                in_inline_code = !in_inline_code;
-                i += 1;
+                let mut tick_count = 0usize;
+                while i + tick_count < bytes.len() && bytes[i + tick_count] == b'`' {
+                    tick_count += 1;
+                }
+                let search_start = i + tick_count;
+                let mut j = search_start;
+                let mut found_end = None;
+                while j < bytes.len() {
+                    if bytes[j] == b'`' {
+                        let mut run = 0usize;
+                        while j + run < bytes.len() && bytes[j + run] == b'`' {
+                            run += 1;
+                        }
+                        if run == tick_count {
+                            found_end = Some(j + run);
+                            break;
+                        }
+                        j += run;
+                    } else {
+                        j += 1;
+                    }
+                }
+                i = found_end.unwrap_or(search_start);
                 continue;
             }
-            if !in_inline_code && bytes[i] == b'#' {
+
+            // Skip wikilinks `[[...]]`
+            if i + 1 < bytes.len() && bytes[i] == b'[' && bytes[i + 1] == b'[' {
+                if let Some(rel_close) = line[i + 2..].find("]]") {
+                    i = i + 2 + rel_close + 2;
+                    continue;
+                }
+            }
+
+            // Skip markdown links `[text](dest)` (including `/toc` `[Section](#overview)`)
+            if bytes[i] == b'[' && (i == 0 || bytes[i - 1] != b'\\') {
+                if let Some(rel_bracket) = line[i + 1..].find("](") {
+                    let after_paren = i + 1 + rel_bracket + 2;
+                    if let Some(rel_paren) = line[after_paren..].find(')') {
+                        i = after_paren + rel_paren + 1;
+                        continue;
+                    }
+                }
+            }
+
+            if bytes[i] == b'#' {
                 let valid_boundary = i == 0
                     || matches!(bytes[i - 1], b' ' | b'\t' | b'(' | b'[' | b',' | b';');
                 if valid_boundary && i + 1 < bytes.len() && bytes[i + 1].is_ascii_alphabetic() {
@@ -149,11 +270,12 @@ fn extract_tags(content: &str) -> Vec<String> {
                     {
                         end += 1;
                     }
-                    let raw = line[start..end].trim_end_matches('/');
-                    let is_hex_color = matches!(raw.len(), 6 | 8)
+                    let raw = line[start..end].trim_end_matches(['/', '-', '_']);
+                    let is_hex_color = matches!(raw.len(), 3 | 6 | 8)
                         && raw.bytes().all(|b| b.is_ascii_hexdigit())
                         && raw.bytes().any(|b| b.is_ascii_digit());
-                    if !raw.is_empty() && !is_hex_color {
+                    let has_empty_segment = raw.contains("//");
+                    if !raw.is_empty() && !is_hex_color && !has_empty_segment {
                         tags.insert(raw.to_lowercase());
                     }
                     i = end;
@@ -330,11 +452,104 @@ impl Default for AppState {
     }
 }
 
+fn is_windows_reserved_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).trim_end_matches(' ');
+    matches!(
+        stem.to_ascii_uppercase().as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
+fn is_same_filesystem_entry(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        match (std::fs::symlink_metadata(a), std::fs::symlink_metadata(b)) {
+            (Ok(ma), Ok(mb)) => ma.dev() == mb.dev() && ma.ino() == mb.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+            (Ok(ca), Ok(cb)) => ca == cb,
+            _ => a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy()),
+        }
+    }
+}
+
+fn has_parent_dir_component(s: &str) -> bool {
+    Path::new(s)
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::CurDir))
+}
+
+fn is_blocked_asset_extension(path: &Path) -> bool {
+    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+        return false;
+    };
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "exe"
+            | "bat"
+            | "cmd"
+            | "com"
+            | "msi"
+            | "msp"
+            | "ps1"
+            | "psm1"
+            | "vbs"
+            | "vbe"
+            | "js"
+            | "jse"
+            | "wsf"
+            | "wsh"
+            | "scr"
+            | "pif"
+            | "hta"
+            | "cpl"
+            | "sh"
+            | "bash"
+            | "zsh"
+            | "command"
+            | "app"
+            | "desktop"
+            | "run"
+            | "appimage"
+            | "jar"
+            | "dll"
+            | "so"
+            | "dylib"
+            | "reg"
+    )
+}
+
 // Utility: Sanitize filename from title
 fn sanitize_filename(title: &str) -> String {
     let sanitized: String = title
         .chars()
-        .filter(|c| *c != '\u{00A0}' && *c != '\u{FEFF}')
+        .filter(|c| *c != '\u{00A0}' && *c != '\u{FEFF}' && !c.is_ascii_control())
         .map(|c| match c {
             '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '-',
             _ => c,
@@ -342,11 +557,28 @@ fn sanitize_filename(title: &str) -> String {
         .collect();
 
     let trimmed = sanitized.trim();
-    if trimmed.is_empty() || is_effectively_empty(trimmed) {
-        "Untitled".to_string()
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." || is_effectively_empty(trimmed) {
+        return "Untitled".to_string();
+    }
+
+    // Truncate to <= 200 UTF-8 bytes on a char boundary to stay safely under 255-byte filesystem limits
+    let mut out = if trimmed.len() > 200 {
+        let mut end = 200;
+        while !trimmed.is_char_boundary(end) {
+            end -= 1;
+        }
+        trimmed[..end].trim_end().to_string()
     } else {
         trimmed.to_string()
+    };
+
+    if out.is_empty() || out == "." || out == ".." {
+        return "Untitled".to_string();
     }
+    if is_windows_reserved_name(&out) {
+        out = format!("{}-note", out);
+    }
+    out
 }
 
 fn ordinal_suffix(day: u32) -> &'static str {
@@ -402,23 +634,9 @@ fn is_effectively_empty(s: &str) -> bool {
         .all(|c| c.is_whitespace() || c == '\u{00A0}' || c == '\u{FEFF}')
 }
 
-/// Strip YAML frontmatter (leading `---` ... `---` block) from content.
+/// Strip YAML frontmatter (leading `---` ... `---` block on strict delimiter lines) from content.
 pub(crate) fn strip_frontmatter(content: &str) -> &str {
-    let trimmed = content.trim_start();
-    if trimmed.starts_with("---") {
-        // Find the closing --- (skip the opening line)
-        if let Some(rest) = trimmed.strip_prefix("---") {
-            if let Some(end) = rest.find("\n---") {
-                // Skip past closing --- and the newline after it (handle CRLF)
-                let after_close = &rest[end + 4..];
-                return after_close
-                    .strip_prefix("\r\n")
-                    .or_else(|| after_close.strip_prefix('\n'))
-                    .unwrap_or(after_close);
-            }
-        }
-    }
-    content
+    split_frontmatter(content).1
 }
 
 // Utility: Extract title from markdown content
@@ -426,11 +644,15 @@ pub(crate) fn extract_title(content: &str) -> String {
     let body = strip_frontmatter(content);
     for line in body.lines() {
         let trimmed = line.trim();
+        if trimmed == "#" {
+            continue;
+        }
         if let Some(title) = trimmed.strip_prefix("# ") {
             let title = title.trim();
             if !is_effectively_empty(title) {
                 return title.to_string();
             }
+            continue;
         }
         if !is_effectively_empty(trimmed) {
             return trimmed.chars().take(50).collect();
@@ -584,11 +806,18 @@ fn get_effective_ignored_dirs(settings: &Settings) -> Vec<String> {
     })
 }
 
-/// Filter for WalkDir: skips excluded and user-ignored directories.
+fn is_excluded_dir_name(name: &str) -> bool {
+    EXCLUDED_DIRS.iter().any(|d| d.eq_ignore_ascii_case(name))
+}
+
+/// Filter for WalkDir: skips excluded and user-ignored directories (never the vault root itself).
 pub(crate) fn is_visible_notes_entry(entry: &walkdir::DirEntry, ignored_dirs: &[String]) -> bool {
+    if entry.depth() == 0 {
+        return true;
+    }
     if entry.file_type().is_dir() {
         let name = entry.file_name().to_str().unwrap_or("");
-        return !EXCLUDED_DIRS.contains(&name) && !ignored_dirs.iter().any(|d| d == name);
+        return !is_excluded_dir_name(name) && !ignored_dirs.iter().any(|d| d.eq_ignore_ascii_case(name));
     }
     true
 }
@@ -603,7 +832,7 @@ pub(crate) fn id_from_abs_path(notes_root: &Path, file_path: &Path, ignored_dirs
     for component in rel.parent().unwrap_or(Path::new("")).components() {
         if let std::path::Component::Normal(name) = component {
             let name_str = name.to_str()?;
-            if EXCLUDED_DIRS.contains(&name_str) || ignored_dirs.iter().any(|d| d == name_str) {
+            if is_excluded_dir_name(name_str) || ignored_dirs.iter().any(|d| d.eq_ignore_ascii_case(name_str)) {
                 return None;
             }
         }
@@ -649,7 +878,13 @@ fn abs_path_from_id(notes_root: &Path, id: &str) -> Result<PathBuf, String> {
             std::path::Component::RootDir | std::path::Component::Prefix(_) => {
                 return Err("Invalid note ID: absolute paths not allowed".to_string());
             }
-            _ => {}
+            std::path::Component::Normal(name) => {
+                if let Some(name_str) = name.to_str() {
+                    if is_excluded_dir_name(name_str) {
+                        return Err(format!("Invalid note ID: '{}' is a reserved directory", name_str));
+                    }
+                }
+            }
         }
     }
 
@@ -664,6 +899,25 @@ fn abs_path_from_id(notes_root: &Path, id: &str) -> Result<PathBuf, String> {
         return Err("Invalid note ID: path escapes notes folder".to_string());
     }
 
+    // If notes_root exists on disk, verify the target (or deepest existing ancestor)
+    // does not escape notes_root via a symlink.
+    if let Ok(canonical_root) = std::fs::canonicalize(notes_root) {
+        let mut probe = file_path.as_path();
+        while !probe.exists() && std::fs::symlink_metadata(probe).is_err() {
+            match probe.parent() {
+                Some(p) if !p.as_os_str().is_empty() => probe = p,
+                _ => break,
+            }
+        }
+        if probe != notes_root {
+            if let Ok(canonical_probe) = std::fs::canonicalize(probe) {
+                if !canonical_probe.starts_with(&canonical_root) {
+                    return Err("Invalid note ID: symlink escapes notes folder".to_string());
+                }
+            }
+        }
+    }
+
     Ok(file_path)
 }
 
@@ -674,11 +928,12 @@ fn get_app_config_path(app: &AppHandle) -> Result<PathBuf> {
     Ok(app_data.join("config.json"))
 }
 
-// Get per-folder settings file path (in .alderpad/ within notes folder)
+// Get per-folder settings file path (in .alderpad/ within notes folder).
+// Does not create directories so reading settings never mutates unmounted paths.
 fn get_settings_path(notes_folder: &str) -> PathBuf {
-    let alderpad_dir = PathBuf::from(notes_folder).join(".alderpad");
-    std::fs::create_dir_all(&alderpad_dir).ok();
-    alderpad_dir.join("settings.json")
+    PathBuf::from(notes_folder)
+        .join(".alderpad")
+        .join("settings.json")
 }
 
 // Load app config from disk (notes folder path)
@@ -1001,7 +1256,7 @@ async fn list_notes(state: State<'_, AppState>) -> Result<Vec<NoteMetadata>, Str
             .flatten()
         {
             let file_path = entry.path();
-            if !file_path.is_file() {
+            if !entry.file_type().is_file() {
                 continue;
             }
             if let Some(id) = id_from_abs_path(&path_clone, file_path, &ignored_dirs) {
@@ -1156,7 +1411,7 @@ async fn save_note(
                     .map(|d| d.as_secs() as i64)
                     .unwrap_or(0);
                 // 1-second grace window avoids false positives on SMB/FAT/kio-fuse timestamp rounding
-                if disk_mtime > expected_mtime + 1 {
+                if disk_mtime.abs_diff(expected_mtime) > 1 {
                     if let Ok(disk_content) = fs::read_to_string(&existing_path).await {
                         if disk_content != content {
                             let ts = chrono::Local::now().format("%Y-%m-%d %H-%M-%S").to_string();
@@ -1219,11 +1474,10 @@ async fn save_note(
             let mut new_id = desired_id.clone();
             let mut counter = 1;
 
-            // Allow case-only renames on case-insensitive filesystems (macOS/Windows) without appending -1
+            // Allow case-only renames only when both paths refer to the same filesystem entry (macOS/Windows)
             while new_id != existing_id
-                && !new_id.eq_ignore_ascii_case(&existing_id)
                 && abs_path_from_id(&folder_path, &new_id)
-                    .map(|p| p.exists())
+                    .map(|p| p.exists() && !is_same_filesystem_entry(&old_file_path, &p))
                     .unwrap_or(false)
             {
                 new_id = if let Some(ref prefix) = dir_prefix {
@@ -1258,7 +1512,11 @@ async fn save_note(
 
     let is_case_only_rename = old_id
         .as_ref()
-        .map(|(old, _)| old.eq_ignore_ascii_case(&final_id) && *old != final_id)
+        .map(|(old, old_path)| {
+            old.eq_ignore_ascii_case(&final_id)
+                && *old != final_id
+                && is_same_filesystem_entry(old_path, &file_path)
+        })
         .unwrap_or(false);
 
     // For case-only renames, rename first so case-insensitive filesystems update casing cleanly
@@ -1437,10 +1695,12 @@ async fn delete_note(id: String, state: State<'_, AppState>) -> Result<TrashedNo
     let now = chrono::Utc::now().timestamp();
     let millis = chrono::Utc::now().timestamp_millis();
 
+    static TRASH_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let mut title = id.rsplit('/').next().unwrap_or(&id).to_string();
     let trash_dir = folder_path.join(".trash");
     let leaf = sanitize_filename(&title);
-    let trash_id = format!("{}-{}", millis, leaf);
+    let seq = TRASH_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let trash_id = format!("{}-{}-{}", millis, seq, leaf);
 
     if file_path.exists() {
         if let Ok(content) = fs::read_to_string(&file_path).await {
@@ -1498,7 +1758,13 @@ async fn restore_trashed_note(
             .ok_or("Notes folder not set")?
     };
 
-    if trash_id.contains('/') || trash_id.contains('\\') || trash_id.contains("..") {
+    if trash_id.is_empty()
+        || trash_id == "."
+        || trash_id == ".."
+        || trash_id.contains('/')
+        || trash_id.contains('\\')
+        || trash_id.contains('\0')
+    {
         return Err("Invalid trash ID".to_string());
     }
 
@@ -1631,7 +1897,13 @@ async fn permanently_delete_trashed_note(
             .ok_or("Notes folder not set")?
     };
 
-    if trash_id.contains('/') || trash_id.contains('\\') || trash_id.contains("..") {
+    if trash_id.is_empty()
+        || trash_id == "."
+        || trash_id == ".."
+        || trash_id.contains('/')
+        || trash_id.contains('\\')
+        || trash_id.contains('\0')
+    {
         return Err("Invalid trash ID".to_string());
     }
 
@@ -1819,28 +2091,37 @@ async fn create_note(target_folder: Option<String>, state: State<'_, AppState>) 
     // Expand template tags
     let expanded = expand_note_name_template(&template);
 
-    // Sanitize filename
-    let sanitized = sanitize_filename(&expanded);
-
-    // Prepend folder prefix if specified
-    let sanitized = if let Some(ref folder_prefix) = target_folder {
-        if folder_prefix.is_empty() {
-            sanitized
+    // Sanitize leaf filename and expand {counter} before prepending folder_prefix
+    let sanitized_leaf = sanitize_filename(&expanded);
+    let normalized_folder = if let Some(ref folder_prefix) = target_folder {
+        let trimmed_prefix = folder_prefix.trim_end_matches('/');
+        if trimmed_prefix.is_empty() {
+            None
         } else {
-            format!("{}/{}", folder_prefix.trim_end_matches('/'), sanitized)
+            validate_folder_path(trimmed_prefix)?;
+            Some(trimmed_prefix.to_string())
         }
     } else {
-        sanitized
+        None
+    };
+
+    let with_folder = |leaf: String| -> String {
+        if let Some(ref prefix) = normalized_folder {
+            format!("{}/{}", prefix, leaf)
+        } else {
+            leaf
+        }
     };
 
     // Handle {counter} tag
     let has_counter = template.contains("{counter}");
-    let base_id = if has_counter {
-        sanitized.replace("{counter}", "1")
+    let base_leaf = if has_counter {
+        sanitized_leaf.replace("{counter}", "1")
     } else {
-        sanitized.clone()
+        sanitized_leaf.clone()
     };
 
+    let base_id = with_folder(base_leaf.clone());
     let mut final_id = base_id.clone();
     let mut counter = if has_counter { 2 } else { 1 };
 
@@ -1850,7 +2131,7 @@ async fn create_note(target_folder: Option<String>, state: State<'_, AppState>) 
         .unwrap_or(false)
     {
         if has_counter {
-            final_id = sanitized.replace("{counter}", &counter.to_string());
+            final_id = with_folder(sanitized_leaf.replace("{counter}", &counter.to_string()));
         } else {
             final_id = format!("{}-{}", base_id, counter);
         }
@@ -1905,11 +2186,14 @@ async fn create_note(target_folder: Option<String>, state: State<'_, AppState>) 
 const RESERVED_FOLDER_NAMES: &[&str] = &[".git", ".alderpad", ".obsidian", ".trash", "assets", "templates"];
 
 fn validate_folder_path(path: &str) -> Result<(), String> {
-    if path.contains('\\') {
+    if path.contains('\\') || path.contains('\0') {
         return Err("Invalid path: backslashes not allowed".to_string());
     }
     if path.is_empty() {
         return Err("Path cannot be empty".to_string());
+    }
+    if path.starts_with('/') || path.ends_with('/') || path.contains("//") {
+        return Err("Invalid path: empty or trailing slashes not allowed".to_string());
     }
     let rel = Path::new(path);
     for component in rel.components() {
@@ -1925,7 +2209,10 @@ fn validate_folder_path(path: &str) -> Result<(), String> {
             }
             std::path::Component::Normal(name) => {
                 if let Some(name_str) = name.to_str() {
-                    if RESERVED_FOLDER_NAMES.contains(&name_str) {
+                    if RESERVED_FOLDER_NAMES
+                        .iter()
+                        .any(|r| r.eq_ignore_ascii_case(name_str))
+                    {
                         return Err(format!("'{}' is a reserved folder name", name_str));
                     }
                 }
@@ -2136,8 +2423,9 @@ async fn rename_folder(
         .ok_or("Cannot determine parent directory")?
         .join(&sanitized_name);
 
-    let is_case_only_rename = old_path.eq_ignore_ascii_case(&new_path) && old_path != new_path;
-    if new_target.exists() && !is_case_only_rename {
+    let is_same_entry =
+        old_path.eq_ignore_ascii_case(&new_path) && old_path != new_path && is_same_filesystem_entry(&old_target, &new_target);
+    if new_target.exists() && !is_same_entry {
         return Err("A folder with that name already exists".to_string());
     }
 
@@ -2155,8 +2443,6 @@ async fn rename_folder(
             for id in pinned.iter_mut() {
                 if id.starts_with(&old_prefix) {
                     *id = format!("{}{}", new_prefix, &id[old_prefix.len()..]);
-                } else if *id == old_path {
-                    *id = new_path.clone();
                 }
             }
         }
@@ -2534,11 +2820,46 @@ fn update_settings(
     Ok(())
 }
 
+/// Open a native Save dialog inside Rust and write `contents` ONLY to the path
+/// explicitly selected by the user (replaces arbitrary-path `write_file`).
 #[tauri::command]
-async fn write_file(path: String, contents: Vec<u8>) -> Result<(), String> {
-    fs::write(&path, contents)
+async fn export_file(
+    app: AppHandle,
+    default_name: String,
+    filter_name: String,
+    extensions: Vec<String>,
+    contents: Vec<u8>,
+) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let clean_default = sanitize_filename(&default_name);
+    let safe_exts: Vec<String> = extensions
+        .into_iter()
+        .map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase())
+        .filter(|e| matches!(e.as_str(), "md" | "markdown" | "html" | "htm" | "txt"))
+        .collect();
+
+    let selected = tauri::async_runtime::spawn_blocking(move || {
+        let mut builder = app.dialog().file().set_file_name(&clean_default);
+        if !safe_exts.is_empty() {
+            let ext_refs: Vec<&str> = safe_exts.iter().map(|s| s.as_str()).collect();
+            builder = builder.add_filter(&filter_name, &ext_refs);
+        }
+        builder.blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Save dialog task failed: {}", e))?;
+
+    let Some(file_path) = selected else {
+        return Ok(false);
+    };
+    let path = file_path
+        .into_path()
+        .map_err(|_| "Selected export path is not a local file path".to_string())?;
+    wikilinks::write_file_atomic(path, contents)
         .await
-        .map_err(|_| "Failed to write file".to_string())
+        .map_err(|_| "Failed to write exported file".to_string())?;
+    Ok(true)
 }
 
 #[tauri::command]
@@ -2570,16 +2891,15 @@ pub struct FileContent {
 fn validate_preview_path(path: &str) -> Result<PathBuf, String> {
     let file_path = PathBuf::from(path);
 
-    // Must have a markdown extension
-    match file_path.extension().and_then(|e| e.to_str()) {
-        Some(ext) if ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown") => {}
-        _ => return Err("Only .md and .markdown files are allowed".to_string()),
-    }
-
-    // Resolve symlinks to get the real path
+    // Resolve symlinks BEFORE checking the extension to prevent symlink bypasses
     let canonical = file_path
         .canonicalize()
         .map_err(|e| format!("Cannot resolve file path: {}", e))?;
+
+    match canonical.extension().and_then(|e| e.to_str()) {
+        Some(ext) if ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown") => {}
+        _ => return Err("Only .md and .markdown files are allowed".to_string()),
+    }
 
     Ok(canonical)
 }
@@ -2762,34 +3082,36 @@ async fn import_file_to_folder(
 }
 
 #[tauri::command]
-async fn search_notes(query: String, state: State<'_, AppState>) -> Result<Vec<SearchResult>, String> {
+async fn search_notes(
+    query: String,
+    tag: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<SearchResult>, String> {
     let trimmed_query = query.trim().to_string();
     if trimmed_query.is_empty() {
         return Ok(vec![]);
     }
+    let normalized_tag = tag
+        .map(|t| t.trim().trim_start_matches('#').to_lowercase())
+        .filter(|t| !t.is_empty());
 
     // Check if search index is available and use it (scoped to drop lock before await)
     let indexed_result = {
         let index = state.search_index.lock().expect("search index mutex");
         (*index).as_ref().map(|search_index| {
-            search_index.search(&trimmed_query, 20).map_err(|e| e.to_string())
+            search_index
+                .search_with_tag(&trimmed_query, normalized_tag.as_deref(), 30)
+                .map_err(|e| e.to_string())
         })
     };
 
     match indexed_result {
-        Some(Ok(results)) if !results.is_empty() => Ok(results),
-        Some(Ok(_)) => {
-            // Tantivy can miss partial/fuzzy matches; fall back to substring search.
-            fallback_search(&trimmed_query, &state).await
-        }
+        Some(Ok(results)) => Ok(results),
         Some(Err(e)) => {
-            eprintln!("Tantivy search error, falling back to substring search: {}", e);
+            eprintln!("Search index error, falling back to scan: {}", e);
             fallback_search(&trimmed_query, &state).await
         }
-        None => {
-            // Fallback to simple search if index not available
-            fallback_search(&trimmed_query, &state).await
-        }
+        None => fallback_search(&trimmed_query, &state).await,
     }
 }
 
@@ -3113,6 +3435,25 @@ async fn save_clipboard_image(
     Ok(format!("assets/{}", target_name))
 }
 
+const MAX_ASSET_SIZE_BYTES: u64 = 50 * 1024 * 1024; // 50 MB
+
+/// Validate that a source file to copy into `assets/` is a regular (non-symlink,
+/// non-device) file within the maximum allowed size.
+fn validate_asset_source_file(source: &Path) -> Result<(), String> {
+    let meta = std::fs::symlink_metadata(source)
+        .map_err(|_| "Selected file does not exist".to_string())?;
+    if meta.file_type().is_symlink() {
+        return Err("Symlinks cannot be copied directly to assets".to_string());
+    }
+    if !meta.file_type().is_file() {
+        return Err("Selected path is not a regular file".to_string());
+    }
+    if meta.len() > MAX_ASSET_SIZE_BYTES {
+        return Err("File exceeds the 50 MB attachment size limit".to_string());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn copy_image_to_assets(
     source_path: String,
@@ -3127,9 +3468,7 @@ async fn copy_image_to_assets(
     };
 
     let source = PathBuf::from(&source_path);
-    if !source.exists() {
-        return Err("Source image file does not exist".to_string());
-    }
+    validate_asset_source_file(&source)?;
 
     // Get file extension
     let extension = source
@@ -3201,9 +3540,7 @@ async fn copy_file_to_assets(
     };
 
     let source = PathBuf::from(&source_path);
-    if !source.exists() || !source.is_file() {
-        return Err("Selected file does not exist".to_string());
-    }
+    validate_asset_source_file(&source)?;
 
     let display_name = source
         .file_name()
@@ -3268,7 +3605,10 @@ async fn open_asset_file(
     };
 
     let normalized = relative_path.trim().replace('\\', "/");
-    if !normalized.starts_with("assets/") || normalized.contains("..") {
+    if !normalized.starts_with("assets/")
+        || normalized.contains('\0')
+        || has_parent_dir_component(&normalized)
+    {
         return Err("Invalid asset path".to_string());
     }
 
@@ -3284,9 +3624,13 @@ async fn open_asset_file(
         return Err("Invalid asset file location".to_string());
     }
 
+    if is_blocked_asset_extension(&canonical_target) {
+        return Err("Opening executable attachments directly is blocked for safety".to_string());
+    }
+
     #[cfg(target_os = "linux")]
     {
-        let target_str = target_path.to_string_lossy();
+        let target_str = canonical_target.to_string_lossy();
         spawn_linux_desktop_opener(&target_str)?;
     }
 
@@ -3412,23 +3756,36 @@ fn spawn_linux_desktop_opener(target: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn open_in_file_manager(path: String) -> Result<(), String> {
-    let path_buf = PathBuf::from(&path);
-    if !path_buf.exists() || !path_buf.is_dir() {
-        return Err("Path does not exist or is not a directory".to_string());
+async fn open_in_file_manager(path: String, state: State<'_, AppState>) -> Result<(), String> {
+    let notes_folder = {
+        let app_config = state.app_config.read().expect("app_config read lock");
+        app_config
+            .notes_folder
+            .clone()
+            .ok_or("Notes folder not set")?
+    };
+
+    let canonical_notes = std::fs::canonicalize(&notes_folder)
+        .map_err(|_| "Notes folder does not exist".to_string())?;
+    let canonical_target = std::fs::canonicalize(&path)
+        .map_err(|_| "Path does not exist".to_string())?;
+
+    if !canonical_target.is_dir() || !canonical_target.starts_with(&canonical_notes) {
+        return Err("Only folders inside the active notes folder can be opened".to_string());
     }
 
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")
-            .arg(&path)
+            .arg(&canonical_target)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
 
     #[cfg(target_os = "windows")]
     {
-        let stripped = path.strip_prefix(r"\\?\").unwrap_or(&path);
+        let raw = canonical_target.to_string_lossy();
+        let stripped = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
         let windows_path = stripped.replace("/", "\\");
         std::process::Command::new("explorer")
             .arg(&windows_path)
@@ -3438,7 +3795,7 @@ async fn open_in_file_manager(path: String) -> Result<(), String> {
 
     #[cfg(target_os = "linux")]
     {
-        spawn_linux_desktop_opener(&path)?;
+        spawn_linux_desktop_opener(&canonical_target.to_string_lossy())?;
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
@@ -3466,12 +3823,12 @@ async fn open_url_safe(url: String) -> Result<(), String> {
 
     #[cfg(target_os = "linux")]
     {
-        spawn_linux_desktop_opener(&url)
+        spawn_linux_desktop_opener(parsed.as_str())
     }
 
     #[cfg(not(target_os = "linux"))]
     {
-        open::that_detached(&url).map_err(|e| format!("Failed to open URL: {}", e))
+        open::that_detached(parsed.as_str()).map_err(|e| format!("Failed to open URL: {}", e))
     }
 }
 
@@ -3731,13 +4088,11 @@ fn create_preview_window(app: &AppHandle, file_path: &str) -> Result<(), String>
 
 #[tauri::command]
 fn open_file_preview(app: AppHandle, path: String) -> Result<(), String> {
-    let file_path = PathBuf::from(&path);
-    if !file_path.exists() {
-        return Err(format!("File not found: {}", path));
-    }
+    let canonical = validate_preview_path(&path)?;
+    let canonical_str = canonical.to_string_lossy().into_owned();
 
-    if !try_select_in_notes_folder(&app, &file_path) {
-        create_preview_window(&app, &path)?;
+    if !try_select_in_notes_folder(&app, &canonical) {
+        create_preview_window(&app, &canonical_str)?;
     }
     Ok(())
 }
@@ -3993,7 +4348,7 @@ pub fn run() {
             get_settings,
             update_settings,
             preview_note_name,
-            write_file,
+            export_file,
             search_notes,
             start_file_watcher,
             rebuild_search_index,
@@ -4476,7 +4831,7 @@ fn template_path_from_id(notes_folder: &Path, raw_name: &str) -> Result<(String,
     if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
         return Err("Template name cannot be empty".to_string());
     }
-    if trimmed.contains('/') || trimmed.contains('\\') || trimmed.contains("..") {
+    if trimmed.contains('/') || trimmed.contains('\\') || trimmed.contains('\0') {
         return Err("Template name cannot contain path separators".to_string());
     }
     let clean = sanitize_filename(trimmed);
@@ -4693,7 +5048,7 @@ async fn open_templates_folder(state: State<'_, AppState>) -> Result<(), String>
         .await
         .map_err(|e| format!("Failed to create templates folder: {}", e))?;
 
-    open_in_file_manager(templates_dir.to_string_lossy().into_owned()).await
+    open_in_file_manager(templates_dir.to_string_lossy().into_owned(), state).await
 }
 
 #[tauri::command]
@@ -4924,5 +5279,192 @@ Plain body.
             extract_tags(multiline_fm),
             vec!["ideas", "personal", "reading list"]
         );
+    }
+
+    #[test]
+    fn audit_validate_preview_path_blocks_symlink_to_non_markdown() {
+        #[cfg(unix)]
+        {
+            let base = std::env::temp_dir().join(format!(
+                "alderpad_audit_preview_{}",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            std::fs::create_dir_all(&base).unwrap();
+            let secret = base.join("secret.txt");
+            std::fs::write(&secret, "top-secret").unwrap();
+            let link = base.join("decoy.md");
+            std::os::unix::fs::symlink(&secret, &link).unwrap();
+
+            assert!(
+                validate_preview_path(link.to_str().unwrap()).is_err(),
+                "symlink to non-markdown file must be rejected"
+            );
+            let _ = std::fs::remove_dir_all(&base);
+        }
+    }
+
+    #[test]
+    fn audit_abs_path_from_id_blocks_reserved_dirs_and_symlink_escapes() {
+        let base = std::env::temp_dir().join(format!(
+            "alderpad_audit_abs_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let vault = base.join("vault");
+        std::fs::create_dir_all(&vault).unwrap();
+
+        assert!(abs_path_from_id(&vault, ".alderpad/settings").is_err());
+        assert!(abs_path_from_id(&vault, "templates/Meeting").is_err());
+        assert!(abs_path_from_id(&vault, "ASSETS/img").is_err());
+
+        #[cfg(unix)]
+        {
+            let outside = base.join("outside.md");
+            std::fs::write(&outside, "# Secret").unwrap();
+            let link = vault.join("leak.md");
+            std::os::unix::fs::symlink(&outside, &link).unwrap();
+            assert!(
+                abs_path_from_id(&vault, "leak").is_err(),
+                "symlink escaping notes root must be rejected"
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn audit_validate_folder_path_case_insensitive_and_no_trailing_slash() {
+        assert!(validate_folder_path("ASSETS").is_err());
+        assert!(validate_folder_path("Templates").is_err());
+        assert!(validate_folder_path(".AlderPad").is_err());
+        assert!(validate_folder_path("Work/").is_err());
+        assert!(validate_folder_path("Work//Sub").is_err());
+    }
+
+    #[test]
+    fn audit_is_visible_notes_entry_allows_root_named_excluded() {
+        let base = std::env::temp_dir().join(format!(
+            "alderpad_audit_root_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let vault = base.join("assets");
+        std::fs::create_dir_all(&vault).unwrap();
+        std::fs::write(vault.join("Hello.md"), "# Hello").unwrap();
+
+        let found: Vec<_> = walkdir::WalkDir::new(&vault)
+            .into_iter()
+            .filter_entry(|e| is_visible_notes_entry(e, &[]))
+            .flatten()
+            .filter(|e| e.file_type().is_file())
+            .collect();
+        assert_eq!(found.len(), 1);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn audit_extract_tags_and_frontmatter_edge_cases() {
+        // TOC / markdown anchor links must not become tags
+        assert_eq!(
+            extract_tags("- [Overview](#overview)\n- [#link](https://example.com)\n[[#heading]]"),
+            Vec::<String>::new()
+        );
+        // Double backticks & single-line triple-backtick spans
+        assert_eq!(
+            extract_tags("Use ``#not-a-tag`` here.\n```inline```\nReal #kept"),
+            vec!["kept"]
+        );
+        // Blockquoted headings & fenced code inside callouts
+        assert_eq!(
+            extract_tags("> # Heading #nope\n> ```\n> #code\n> ```\n#real"),
+            vec!["real"]
+        );
+        // Empty frontmatter followed by HR + YAML comments
+        assert_eq!(
+            extract_tags("---\n---\n#bodytag\n\n---\n"),
+            vec!["bodytag"]
+        );
+        assert_eq!(
+            extract_tags("---\ntags: [work, dev] # yaml comment\n---\n"),
+            vec!["dev", "work"]
+        );
+        // 3-digit hex, trailing hyphen/underscore, double slashes
+        assert_eq!(
+            extract_tags("Color #a1b and #tag- and #tag_ and #a//b and #valid/sub"),
+            vec!["tag", "valid/sub"]
+        );
+        // strip_frontmatter must not eat ---- HR or empty frontmatter body
+        assert_eq!(strip_frontmatter("----\n# Title\n---"), "----\n# Title\n---");
+        assert_eq!(strip_frontmatter("---\n---\n# Title\n---"), "# Title\n---");
+    }
+
+    #[test]
+    fn audit_sanitize_filename_and_extract_title_and_ellipsis_templates() {
+        assert_eq!(sanitize_filename(".."), "Untitled");
+        assert_eq!(sanitize_filename("."), "Untitled");
+        assert_ne!(sanitize_filename("CON").to_ascii_uppercase(), "CON");
+        assert_eq!(sanitize_filename("Hello\tWorld\x07"), "HelloWorld");
+        assert!(sanitize_filename(&"a".repeat(300)).len() <= 200);
+
+        assert_eq!(extract_title("#   \n# Real Title"), "Real Title");
+
+        let root = PathBuf::from("/tmp/alderpad_vault");
+        assert!(template_path_from_id(&root, "Notes...").is_ok());
+    }
+
+    #[test]
+    fn audit_get_settings_path_does_not_create_missing_vault_dir() {
+        let missing = std::env::temp_dir().join(format!(
+            "alderpad_audit_unmounted_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = get_settings_path(missing.to_str().unwrap());
+        assert!(!missing.exists(), "get_settings_path must not mkdir unmounted vaults");
+    }
+
+    #[test]
+    fn audit_is_blocked_asset_extension_and_same_fs_entry() {
+        assert!(is_blocked_asset_extension(Path::new("payload.bat")));
+        assert!(is_blocked_asset_extension(Path::new("run.COMMAND")));
+        assert!(is_blocked_asset_extension(Path::new("evil.desktop")));
+        assert!(!is_blocked_asset_extension(Path::new("diagram.png")));
+        assert!(!is_blocked_asset_extension(Path::new("report.pdf")));
+
+        let base = std::env::temp_dir().join(format!(
+            "alderpad_audit_same_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&base).unwrap();
+        let a = base.join("notes.md");
+        let b = base.join("other.md");
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(&b, "b").unwrap();
+        assert!(is_same_filesystem_entry(&a, &a));
+        assert!(!is_same_filesystem_entry(&a, &b));
+        assert!(validate_asset_source_file(&a).is_ok());
+
+        #[cfg(unix)]
+        {
+            let link = base.join("sym.png");
+            std::os::unix::fs::symlink(&a, &link).unwrap();
+            assert!(
+                validate_asset_source_file(&link).is_err(),
+                "symlinks must not be copied to assets"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

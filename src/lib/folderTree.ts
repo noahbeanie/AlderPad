@@ -28,11 +28,11 @@ export function sortNotesByOrder(
     );
   }
   if (sortOrder === "created") {
-    return [...notes].sort(
-      (a, b) =>
-        (b.created ?? b.modified) - (a.created ?? a.modified) ||
-        b.modified - a.modified,
-    );
+    return [...notes].sort((a, b) => {
+      const ac = a.created && a.created > 0 ? a.created : a.modified;
+      const bc = b.created && b.created > 0 ? b.created : b.modified;
+      return bc - ac || b.modified - a.modified;
+    });
   }
   if (!customOrder || customOrder.length === 0) {
     return [...notes].sort((a, b) => b.modified - a.modified);
@@ -82,7 +82,13 @@ export function buildFolderTree(
   const rootNotes: NoteMetadata[] = [];
   const folderMap = new Map<string, FolderNode>();
 
-  function ensureFolder(path: string): FolderNode {
+  function ensureFolder(rawPath: string): FolderNode | null {
+    const path = rawPath
+      .split("/")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join("/");
+    if (!path) return null;
     const existing = folderMap.get(path);
     if (existing) return existing;
 
@@ -94,7 +100,7 @@ export function buildFolderTree(
     if (parts.length > 1) {
       const parentPath = parts.slice(0, -1).join("/");
       const parent = ensureFolder(parentPath);
-      if (!parent.children.some((c) => c.path === path)) {
+      if (parent && !parent.children.some((c) => c.path === path)) {
         parent.children.push(node);
       }
     }
@@ -116,7 +122,11 @@ export function buildFolderTree(
     } else {
       const folderPath = note.id.substring(0, lastSlash);
       const folder = ensureFolder(folderPath);
-      folder.notes.push(note);
+      if (folder) {
+        folder.notes.push(note);
+      } else {
+        rootNotes.push(note);
+      }
     }
   }
 
@@ -148,7 +158,7 @@ export function buildFolderTree(
 }
 
 export type TreeItem =
-  | { type: "note"; id: string }
+  | { type: "note"; id: string; pinned?: true }
   | { type: "folder"; path: string };
 
 /** Build a flat list of visible tree items in sidebar visual order (Pinned -> Folders -> Notes). */
@@ -176,7 +186,7 @@ export function getVisibleItems(
   // 1. All pinned notes (unfiled + folder shortcuts)
   if (!collapsedSections?.has("pinned")) {
     for (const note of pinnedNotes) {
-      items.push({ type: "note", id: note.id });
+      items.push({ type: "note", id: note.id, pinned: true });
     }
   }
 

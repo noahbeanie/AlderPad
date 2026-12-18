@@ -351,10 +351,15 @@ export function CommandPalette({
                 toast.error("Editor not available");
                 return;
               }
-              await downloadPdf(editorRef.current, currentNote.title);
-              // Note: window.print() opens the print dialog but doesn't wait for user action
-              // No success toast needed - the print dialog provides its own feedback
+              const ed = editorRef.current;
+              const title = currentNote.title;
               onClose();
+              requestAnimationFrame(() => {
+                void downloadPdf(ed, title).catch((error) => {
+                  console.error("Failed to open print dialog:", error);
+                  toast.error("Failed to open print dialog");
+                });
+              });
             } catch (error) {
               console.error("Failed to open print dialog:", error);
               toast.error("Failed to open print dialog");

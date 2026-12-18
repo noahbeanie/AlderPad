@@ -1435,7 +1435,11 @@ export function FolderTreeView({
   }, [selectedNoteId]);
 
   const itemKey = (item: TreeItem) =>
-    item.type === "note" ? `note:${item.id}` : `folder:${item.path}`;
+    item.type === "note"
+      ? item.pinned
+        ? `pinned:note:${item.id}`
+        : `note:${item.id}`
+      : `folder:${item.path}`;
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {

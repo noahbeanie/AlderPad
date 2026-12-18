@@ -51,6 +51,8 @@ export function GeneralSettingsSection({
   const skipBlurSaveRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const [previewNoteName, setPreviewNoteName] = useState<string>("Untitled");
+  const [isChangingFolder, setIsChangingFolder] = useState(false);
+  const changingFolderRef = useRef(false);
 
   useEffect(() => {
     const loadTemplate = async () => {
@@ -147,6 +149,9 @@ export function GeneralSettingsSection({
   };
 
   const handleChangeFolder = async () => {
+    if (changingFolderRef.current) return;
+    changingFolderRef.current = true;
+    setIsChangingFolder(true);
     try {
       const selected = await invoke<string | null>("open_folder_dialog", {
         defaultPath: notesFolder || null,
@@ -159,6 +164,9 @@ export function GeneralSettingsSection({
     } catch (err) {
       console.error("Failed to select folder:", err);
       toast.error(getErrorMessage(err, "Failed to select folder"));
+    } finally {
+      changingFolderRef.current = false;
+      setIsChangingFolder(false);
     }
   };
 
@@ -213,6 +221,7 @@ export function GeneralSettingsSection({
               )}
               <Button
                 onClick={handleChangeFolder}
+                disabled={isChangingFolder}
                 variant="outline"
                 size="sm"
                 className="gap-1.5"

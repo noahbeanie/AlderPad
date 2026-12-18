@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { getSettings, updateSettings } from "../services/notes";
+import { getSettings, patchSettings, updateSettings } from "../services/notes";
 import { SIDEBAR_MIN_PX, SIDEBAR_MAX_PX } from "../lib/sidebar";
 import {
   DEFAULT_SHORTCUTS,
@@ -117,9 +117,9 @@ interface ThemeContextType {
   textDirection: TextDirection;
   setTextDirection: (dir: TextDirection) => void;
   noteSortOrder: NoteSortOrder;
-  setNoteSortOrder: (order: NoteSortOrder) => void;
+  setNoteSortOrder: (order: NoteSortOrder) => Promise<void>;
   spellCheck: boolean;
-  setSpellCheck: (enabled: boolean) => void;
+  setSpellCheck: (enabled: boolean) => Promise<void>;
   editorWidth: EditorWidth;
   setEditorWidth: (width: EditorWidth) => void;
   interfaceZoom: number;
@@ -522,8 +522,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   const setNoteSortOrder = useCallback(async (order: NoteSortOrder) => {
     setNoteSortOrderState(order);
     try {
-      const settings = await getSettings();
-      await updateSettings({ ...settings, noteSortOrder: order });
+      await patchSettings((settings) => ({ ...settings, noteSortOrder: order }));
     } catch (error) {
       console.error("Failed to save note sort order:", error);
     }
@@ -533,8 +532,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   const setSpellCheck = useCallback(async (enabled: boolean) => {
     setSpellCheckState(enabled);
     try {
-      const settings = await getSettings();
-      await updateSettings({ ...settings, spellCheck: enabled });
+      await patchSettings((settings) => ({ ...settings, spellCheck: enabled }));
     } catch (error) {
       console.error("Failed to save spellcheck setting:", error);
     }
@@ -581,17 +579,17 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
       );
   }, [interfaceZoom, isInitialized]);
 
-  // Set custom width in px (persists to settings)
+  // Set custom width in px (clamped & rounded to valid Rust u32, serialized via patchSettings)
   const setCustomEditorWidthPx = useCallback(async (px: number) => {
+    const safePx = Math.max(480, Math.min(2400, Math.round(px)));
     setEditorWidthState("custom");
-    setCustomEditorWidthPxState(px);
+    setCustomEditorWidthPxState(safePx);
     try {
-      const settings = await getSettings();
-      await updateSettings({
+      await patchSettings((settings) => ({
         ...settings,
         editorWidth: "custom",
-        customEditorWidthPx: px,
-      });
+        customEditorWidthPx: safePx,
+      }));
     } catch (error) {
       console.error("Failed to save custom editor width:", error);
     }

@@ -1300,8 +1300,9 @@ table.not-prose th {
     padding: 0 !important;
   }
 
-  /* Hide sidebar, TOC rail, and backlinks when printing */
+  /* Hide sidebar, split pane, TOC rail, and backlinks when printing */
   [data-sidebar],
+  [data-split-pane],
   [data-toc-rail],
   [data-backlinks] {
     display: none !important;

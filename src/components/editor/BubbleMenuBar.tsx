@@ -13,7 +13,13 @@ import {
   CheckIcon,
   ChevronDownIcon,
 } from "../icons";
-import { cn, getErrorMessage, slugifyHeading } from "../../lib/utils";
+import {
+  cn,
+  getErrorMessage,
+  getSafeExternalUrl,
+  normalizeUrl,
+  slugifyHeading,
+} from "../../lib/utils";
 
 interface BubbleMenuBarProps {
   editor: TiptapEditor | null;
@@ -39,20 +45,7 @@ const DEFAULT_MENU_WIDTH = 340;
 const LINK_POPOVER_WIDTH = 340;
 
 function normalizeOpenableUrl(url: string): string | null {
-  const trimmed = url.trim();
-  if (!trimmed) return null;
-  const normalized = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
-    ? trimmed
-    : `https://${trimmed}`;
-  try {
-    const parsed = new URL(normalized);
-    if (["http:", "https:", "mailto:"].includes(parsed.protocol)) {
-      return normalized;
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  return getSafeExternalUrl(normalizeUrl(url));
 }
 
 export function BubbleMenuBar({ editor, onAddLink }: BubbleMenuBarProps) {
@@ -235,9 +228,13 @@ export function BubbleMenuBar({ editor, onAddLink }: BubbleMenuBarProps) {
   if (linkPopover) {
     const handleOpenLink = () => {
       if (linkPopover.href.startsWith("#")) {
-        const targetSlug = decodeURIComponent(
-          linkPopover.href.slice(1),
-        ).toLowerCase();
+        let targetSlug = linkPopover.href.slice(1);
+        try {
+          targetSlug = decodeURIComponent(targetSlug);
+        } catch {
+          // Keep raw slug on malformed percent-encoding
+        }
+        targetSlug = targetSlug.toLowerCase();
         if (targetSlug) {
           const headings = editor.view.dom.querySelectorAll(
             "h1, h2, h3, h4, h5, h6",

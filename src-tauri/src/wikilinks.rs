@@ -311,13 +311,21 @@ pub fn build_conflict_backup_path(notes_root: &Path, existing_id: &str, timestam
 /// Falls back to direct write only if rename fails on exotic network/SMB mounts.
 pub fn write_file_atomic_sync(target: &Path, data: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
     if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)?;
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
     }
 
-    let parent = target.parent().unwrap_or_else(|| Path::new("."));
+    let parent = match target.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
     let file_name = target
         .file_name()
         .and_then(|n| n.to_str())
@@ -326,19 +334,32 @@ pub fn write_file_atomic_sync(target: &Path, data: &[u8]) -> std::io::Result<()>
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let tmp_path = parent.join(format!(
-        ".{}.alderpad-tmp-{}-{}",
-        file_name,
-        std::process::id(),
-        nanos
-    ));
+
+    let (tmp_path, mut file) = loop {
+        let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let candidate = parent.join(format!(
+            ".{}.alderpad-tmp-{}-{}-{}",
+            file_name,
+            std::process::id(),
+            nanos,
+            seq
+        ));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(f) => break (candidate, f),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    };
 
     let write_res = (|| -> std::io::Result<()> {
-        let mut f = std::fs::File::create(&tmp_path)?;
-        f.write_all(data)?;
-        f.flush()?;
+        file.write_all(data)?;
+        file.flush()?;
         // Best-effort fsync (some network mounts return EINVAL/EOPNOTSUPP)
-        let _ = f.sync_all();
+        let _ = file.sync_all();
         Ok(())
     })();
 
@@ -472,6 +493,12 @@ fn line_links_to_target(
                     if matches {
                         return true;
                     }
+                    i = inner_end + 2;
+                    continue;
+                }
+                if inner.contains('[') {
+                    i += 2;
+                    continue;
                 }
                 i = inner_end + 2;
                 continue;
@@ -530,11 +557,16 @@ pub fn find_unused_assets(notes_root: &Path) -> Vec<UnusedAsset> {
     }
 
     // 2. Scan all markdown files (including templates/ and .trash/ for safety) to see which assets are referenced
-    let mut remaining: Vec<(String, String, u64, String)> = candidates
+    let mut remaining: Vec<(String, String, u64, String, String)> = candidates
         .into_iter()
         .map(|(rel, name, size)| {
-            let encoded = rel.replace(' ', "%20");
-            (rel, name, size, encoded)
+            let encoded = rel
+                .split('/')
+                .map(|seg| urlencoding::encode(seg).into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            let backslash = rel.replace('/', "\\");
+            (rel, name, size, encoded, backslash)
         })
         .collect();
 
@@ -573,14 +605,16 @@ pub fn find_unused_assets(notes_root: &Path) -> Vec<UnusedAsset> {
         let Ok(content) = std::fs::read_to_string(entry.path()) else {
             continue;
         };
-        remaining.retain(|(rel, _name, _size, encoded)| {
-            !content.contains(rel.as_str()) && !content.contains(encoded.as_str())
+        remaining.retain(|(rel, _name, _size, encoded, backslash)| {
+            !content.contains(rel.as_str())
+                && !content.contains(encoded.as_str())
+                && !content.contains(backslash.as_str())
         });
     }
 
     let mut unused: Vec<UnusedAsset> = remaining
         .into_iter()
-        .map(|(relative_path, name, size_bytes, _)| UnusedAsset {
+        .map(|(relative_path, name, size_bytes, _, _)| UnusedAsset {
             relative_path,
             name,
             size_bytes,
@@ -767,5 +801,42 @@ mod tests {
         assert_eq!(unused[0].size_bytes, 10);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn audit_find_unused_assets_recognizes_percent_encoded_and_backslash_refs() {
+        let base = std::env::temp_dir().join(format!(
+            "alderpad_audit_assets_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(base.join("assets")).unwrap();
+        std::fs::write(base.join("assets/café.png"), b"123").unwrap();
+        std::fs::write(base.join("assets/fig(1).png"), b"123").unwrap();
+        std::fs::write(base.join("assets/win.png"), b"123").unwrap();
+        std::fs::write(
+            base.join("Note.md"),
+            "![a](assets/caf%C3%A9.png)\n![b](assets/fig%281%29.png)\n![c](assets\\win.png)\n",
+        )
+        .unwrap();
+
+        let unused = find_unused_assets(&base);
+        assert!(
+            unused.is_empty(),
+            "referenced encoded/backslash assets must not be marked unused: {:?}",
+            unused
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn audit_backlink_snippet_handles_unmatched_double_bracket_prefix() {
+        let hit = find_backlink_snippet_in_text("See [[outer [[Target]] here", "Target", "Target");
+        assert!(
+            hit.is_some(),
+            "valid wikilink after unmatched [[ must still match backlinks"
+        );
     }
 }

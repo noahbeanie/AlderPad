@@ -124,8 +124,27 @@ export async function duplicateNote(id: string): Promise<Note> {
   const lastSlash = id.lastIndexOf("/");
   const folder = lastSlash > 0 ? id.substring(0, lastSlash) : undefined;
   const newNote = await createNote(folder);
-  // Save with the original content (title will be extracted from content)
-  const duplicatedContent = original.content.replace(/^# (.+)$/m, (_, title) => `# ${title} (Copy)`);
+
+  // Only append " (Copy)" if the first non-empty line after optional YAML frontmatter is an ATX H1
+  const normalized = original.content.replace(/\r\n/g, "\n");
+  let prefix = "";
+  let body = normalized;
+  if (body.startsWith("---\n")) {
+    const endIdx = body.indexOf("\n---\n", 3);
+    if (endIdx !== -1) {
+      prefix = body.slice(0, endIdx + 5);
+      body = body.slice(endIdx + 5);
+    }
+  }
+  const lines = body.split("\n");
+  const firstNonEmpty = lines.findIndex((l) => l.trim().length > 0);
+  if (firstNonEmpty !== -1) {
+    const match = lines[firstNonEmpty].match(/^(\s{0,3}#\s+)(.+)$/);
+    if (match) {
+      lines[firstNonEmpty] = `${match[1]}${match[2].trimEnd()} (Copy)`;
+    }
+  }
+  const duplicatedContent = `${prefix}${lines.join("\n")}`;
   return saveNote(newNote.id, duplicatedContent || original.content);
 }
 
@@ -137,6 +156,27 @@ export async function updateSettings(settings: Settings): Promise<void> {
   return invoke("update_settings", { newSettings: settings });
 }
 
+let settingsWriteQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Serialize read-modify-write updates to `.alderpad/settings.json` so concurrent
+ * calls (e.g. switching sort order during a drag reorder) never clobber each other.
+ */
+export function patchSettings(
+  updater: (current: Settings) => Settings,
+): Promise<Settings> {
+  const next = settingsWriteQueue
+    .catch(() => {})
+    .then(async () => {
+      const current = await getSettings();
+      const updated = updater(current);
+      await updateSettings(updated);
+      return updated;
+    });
+  settingsWriteQueue = next;
+  return next;
+}
+
 export interface SearchResult {
   id: string;
   title: string;
@@ -145,8 +185,11 @@ export interface SearchResult {
   score: number;
 }
 
-export async function searchNotes(query: string): Promise<SearchResult[]> {
-  return invoke("search_notes", { query });
+export async function searchNotes(
+  query: string,
+  tag?: string,
+): Promise<SearchResult[]> {
+  return invoke("search_notes", { query, tag: tag ?? null });
 }
 
 export async function startFileWatcher(): Promise<void> {

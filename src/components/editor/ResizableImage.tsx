@@ -10,6 +10,7 @@ import type { JSONContent } from "@tiptap/core";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { dirname, join } from "@tauri-apps/api/path";
 import { useOptionalNotes } from "../../context/NotesContext";
+import { isSafeRelativeAssetPath } from "../../lib/utils";
 import { TrashIcon, XIcon } from "../icons";
 
 function isDirectImageUrl(src: string): boolean {
@@ -69,6 +70,10 @@ function ResizableImageView({
           }
         }
         if (!baseDir || cancelled) return;
+        if (!isSafeRelativeAssetPath(rawSrc)) {
+          setResolvedSrc("");
+          return;
+        }
         const cleanRelative = rawSrc.replace(/^\.[\\/]/, "");
         const absolutePath = await join(baseDir, cleanRelative);
         if (!cancelled) {

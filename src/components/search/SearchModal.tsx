@@ -193,7 +193,10 @@ export function SearchModal({ open, onClose, initialTag = null }: SearchModalPro
     setSearchError(false);
     const timer = window.setTimeout(async () => {
       try {
-        const hits = await notesService.searchNotes(trimmedQuery);
+        const hits = await notesService.searchNotes(
+          trimmedQuery,
+          activeTag ?? undefined,
+        );
         if (requestIdRef.current === reqId) {
           setResults(hits);
           setSearchError(false);
@@ -210,7 +213,7 @@ export function SearchModal({ open, onClose, initialTag = null }: SearchModalPro
     }, 60);
 
     return () => window.clearTimeout(timer);
-  }, [open, trimmedQuery]);
+  }, [open, trimmedQuery, activeTag]);
 
   // Build display list: recent notes when empty, search hits when querying, filtered by activeTag
   const items = useMemo<DisplayItem[]>(() => {
@@ -241,10 +244,16 @@ export function SearchModal({ open, onClose, initialTag = null }: SearchModalPro
       }));
   }, [trimmedQuery, notes, results, activeTag, noteTagsById]);
 
-  // Reset highlighted index when list changes
+  // Reset highlighted index when list changes and clamp when items shrink
   useEffect(() => {
     setSelectedIndex(0);
   }, [trimmedQuery, results, activeTag]);
+
+  useEffect(() => {
+    setSelectedIndex((prev) =>
+      items.length === 0 ? 0 : Math.min(prev, items.length - 1),
+    );
+  }, [items.length]);
 
   // Keep selected item scrolled into view
   useEffect(() => {
@@ -277,12 +286,13 @@ export function SearchModal({ open, onClose, initialTag = null }: SearchModalPro
   const handleCreateFromQuery = useCallback(async () => {
     const title = trimmedQuery;
     if (!title) return;
-    await createNoteWithContent(`# ${title}\n\n`);
+    const body = activeTag ? `# ${title}\n\n#${activeTag}\n` : `# ${title}\n\n`;
+    await createNoteWithContent(body);
     onClose();
-  }, [trimmedQuery, createNoteWithContent, onClose]);
+  }, [trimmedQuery, activeTag, createNoteWithContent, onClose]);
 
   const handleKeyDown = useCallback(
-    (e: KeyboardEvent<HTMLInputElement>) => {
+    (e: KeyboardEvent<HTMLElement>) => {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -347,7 +357,10 @@ export function SearchModal({ open, onClose, initialTag = null }: SearchModalPro
         aria-modal="true"
         aria-label="Search notes"
       >
-        <div className="w-full max-w-2xl max-h-[70vh] bg-bg rounded-xl shadow-2xl border border-border overflow-hidden flex flex-col animate-slide-down pointer-events-auto">
+        <div
+          onKeyDown={handleKeyDown}
+          className="w-full max-w-2xl max-h-[70vh] bg-bg rounded-xl shadow-2xl border border-border overflow-hidden flex flex-col animate-slide-down pointer-events-auto"
+        >
           {/* Search input bar */}
           <div className="flex items-center gap-2 px-4 h-12.5 border-b border-border shrink-0">
             <SearchIcon className="w-4.5 h-4.5 stroke-[1.7] text-text-muted shrink-0" />
@@ -379,7 +392,6 @@ export function SearchModal({ open, onClose, initialTag = null }: SearchModalPro
                   setActiveTag(null);
                   return;
                 }
-                handleKeyDown(e);
               }}
               placeholder={
                 activeTag
@@ -546,6 +558,12 @@ export function SearchModal({ open, onClose, initialTag = null }: SearchModalPro
                   <span className="text-text font-medium">
                     "{trimmedQuery}"
                   </span>
+                  {activeTag ? (
+                    <>
+                      {" "}
+                      in <span className="text-accent font-medium">#{activeTag}</span>
+                    </>
+                  ) : null}
                 </p>
                 <button
                   type="button"

@@ -125,17 +125,50 @@ jobs:
           } | ConvertTo-Json -Depth 4
           Set-Content -Path "src-tauri/tauri.windows.sign.conf.json" -Value $signConfig -Encoding UTF8
           Add-Content -Path $env:GITHUB_OUTPUT -Value "args=--config src-tauri/tauri.windows.sign.conf.json"
-      - uses: tauri-apps/tauri-action@v0
+      - name: Configure optional macOS code signing
+        if: matrix.platform == 'macos-latest'
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "No APPLE_CERTIFICATE secret set; building unsigned macOS bundle."
+            exit 0
+          fi
+          {
+            echo "APPLE_CERTIFICATE<<ALDERPAD_SIGN_EOF"
+            printf '%s\n' "$APPLE_CERTIFICATE"
+            echo "ALDERPAD_SIGN_EOF"
+            echo "APPLE_CERTIFICATE_PASSWORD<<ALDERPAD_SIGN_EOF"
+            printf '%s\n' "$APPLE_CERTIFICATE_PASSWORD"
+            echo "ALDERPAD_SIGN_EOF"
+            if [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+              echo "APPLE_SIGNING_IDENTITY<<ALDERPAD_SIGN_EOF"
+              printf '%s\n' "$APPLE_SIGNING_IDENTITY"
+              echo "ALDERPAD_SIGN_EOF"
+            fi
+            if [ -n "$APPLE_ID" ]; then
+              echo "APPLE_ID<<ALDERPAD_SIGN_EOF"
+              printf '%s\n' "$APPLE_ID"
+              echo "ALDERPAD_SIGN_EOF"
+              echo "APPLE_PASSWORD<<ALDERPAD_SIGN_EOF"
+              printf '%s\n' "$APPLE_PASSWORD"
+              echo "ALDERPAD_SIGN_EOF"
+              echo "APPLE_TEAM_ID<<ALDERPAD_SIGN_EOF"
+              printf '%s\n' "$APPLE_TEAM_ID"
+              echo "ALDERPAD_SIGN_EOF"
+            fi
+          } >> "$GITHUB_ENV"
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: v__VERSION__
           releaseName: "AlderPad v__VERSION__"

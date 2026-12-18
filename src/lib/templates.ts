@@ -6,13 +6,17 @@ export interface NoteTemplate {
   content: string;
 }
 
-export function formatDateOffset(offsetDays: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + offsetDays);
+function formatLocalDate(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
   const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+export function formatDateOffset(offsetDays: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + offsetDays);
+  return formatLocalDate(date);
 }
 
 export function formatToday(): string {
@@ -36,7 +40,7 @@ export function formatDateTimeStamp(): string {
   const now = new Date();
   const hh = String(now.getHours()).padStart(2, "0");
   const mm = String(now.getMinutes()).padStart(2, "0");
-  return `${formatToday()} ${hh}:${mm}`;
+  return `${formatLocalDate(now)} ${hh}:${mm}`;
 }
 
 export function renderTemplateContent(raw: string): string {
@@ -79,13 +83,25 @@ export async function openTemplatesFolder(): Promise<void> {
 }
 
 export function getTemplatePreview(content: string): string {
-  const lines = content
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0 && !l.startsWith("# "));
-  if (lines.length === 0) return "Blank template";
-  return lines[0]
-    .replace(/^[-*+>\s#]+/, "")
-    .replace(/\*\*(.*?)\*\*/g, "$1")
-    .slice(0, 80);
+  let body = content.replace(/\r\n/g, "\n");
+  if (body.startsWith("---\n")) {
+    const endIdx = body.indexOf("\n---\n", 3);
+    if (endIdx !== -1) {
+      body = body.slice(endIdx + 5);
+    } else if (body.endsWith("\n---")) {
+      return "Blank template";
+    }
+  }
+  for (const raw of body.split("\n")) {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith("# ")) continue;
+    const cleaned = trimmed
+      .replace(/^[-*+>\s#]+/, "")
+      .replace(/\*\*(.*?)\*\*/g, "$1")
+      .trim();
+    if (cleaned.length > 0) {
+      return cleaned.slice(0, 80);
+    }
+  }
+  return "Blank template";
 }

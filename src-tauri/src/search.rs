@@ -5,8 +5,8 @@ use std::sync::RwLock;
 use walkdir::WalkDir;
 
 use crate::{
-    extract_title, generate_preview, id_from_abs_path, is_visible_notes_entry, strip_frontmatter,
-    strip_markdown, SearchResult,
+    extract_tags, extract_title, generate_preview, id_from_abs_path, is_visible_notes_entry,
+    strip_frontmatter, strip_markdown, SearchResult,
 };
 
 struct IndexedDoc {
@@ -16,6 +16,7 @@ struct IndexedDoc {
     title_lower: String,
     content: String,
     content_lower: String,
+    tags: Vec<String>,
     modified: i64,
 }
 
@@ -28,6 +29,7 @@ impl IndexedDoc {
             title_lower: title.to_lowercase(),
             content: content.to_string(),
             content_lower: content.to_lowercase(),
+            tags: extract_tags(content),
             modified,
         }
     }
@@ -62,7 +64,17 @@ impl SearchIndex {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub fn search(&self, query_str: &str, limit: usize) -> Result<Vec<SearchResult>> {
+        self.search_with_tag(query_str, None, limit)
+    }
+
+    pub fn search_with_tag(
+        &self,
+        query_str: &str,
+        tag_filter: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<SearchResult>> {
         let trimmed = query_str.trim();
         if trimmed.is_empty() || limit == 0 {
             return Ok(Vec::new());
@@ -78,6 +90,11 @@ impl SearchIndex {
         let mut scored: Vec<(&IndexedDoc, f32)> = Vec::new();
 
         for doc in docs.values() {
+            if let Some(tag) = tag_filter {
+                if !doc.tags.iter().any(|t| t == tag) {
+                    continue;
+                }
+            }
             if let Some(score) = score_doc(doc, &query_lower, &terms) {
                 scored.push((doc, score));
             }
@@ -115,7 +132,7 @@ impl SearchIndex {
                 .flatten()
             {
                 let file_path = entry.path();
-                if !file_path.is_file() {
+                if !entry.file_type().is_file() {
                     continue;
                 }
                 if let Some(id) = id_from_abs_path(notes_folder, file_path, ignored_dirs) {
@@ -202,16 +219,42 @@ fn score_doc(doc: &IndexedDoc, query_lower: &str, terms: &[&str]) -> Option<f32>
 
 fn build_snippet(content: &str, terms: &[&str]) -> String {
     let body = strip_frontmatter(content);
-    for line in body.lines().skip(1) {
+    let mut skipped_title = false;
+    for line in body.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
+        }
+        if !skipped_title {
+            skipped_title = true;
+            if trimmed.starts_with("# ") {
+                continue;
+            }
         }
         let lower = trimmed.to_lowercase();
         if terms.iter().any(|t| lower.contains(t)) {
             let stripped = strip_markdown(trimmed);
             if !stripped.is_empty() {
-                return stripped.chars().take(100).collect();
+                let chars: Vec<char> = stripped.chars().collect();
+                const WINDOW: usize = 100;
+                if chars.len() <= WINDOW {
+                    return stripped;
+                }
+                // Center the snippet around the first matching term (char-indexed)
+                let stripped_lower = stripped.to_lowercase();
+                let match_byte = terms
+                    .iter()
+                    .filter_map(|t| stripped_lower.find(t))
+                    .min()
+                    .unwrap_or(0);
+                let match_char = stripped_lower[..match_byte].chars().count();
+                let start = match_char.saturating_sub(30);
+                let end = (start + WINDOW).min(chars.len());
+                let slice: String = chars[start..end].iter().collect();
+                if start > 0 {
+                    return format!("…{}", slice.trim_start());
+                }
+                return slice;
             }
         }
     }
@@ -325,5 +368,69 @@ mod tests {
         idx.index_note("a", "A", "# A\n\nHello", 1).unwrap();
         assert!(idx.search("   ", 10).unwrap().is_empty());
         assert!(idx.search("hello", 0).unwrap().is_empty());
+    }
+
+    #[test]
+    fn audit_build_snippet_includes_late_match_in_long_paragraph() {
+        let padding = "lorem ipsum ".repeat(20); // > 200 chars
+        let content = format!("# Note\n\n{}targetneedle at end", padding);
+        let snippet = build_snippet(&content, &["targetneedle"]);
+        assert!(
+            snippet.contains("targetneedle"),
+            "snippet must center around late match, got: {:?}",
+            snippet
+        );
+    }
+
+    #[test]
+    fn audit_rebuild_index_skips_symlinked_files() {
+        #[cfg(unix)]
+        {
+            let tmp = std::env::temp_dir().join(format!(
+                "alderpad_search_sym_{}",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            let vault = tmp.join("vault");
+            std::fs::create_dir_all(&vault).unwrap();
+            let outside = tmp.join("outside.md");
+            std::fs::write(&outside, "# Secret\n\nSymlinkLeakToken").unwrap();
+            std::os::unix::fs::symlink(&outside, vault.join("leak.md")).unwrap();
+
+            let idx = SearchIndex::new();
+            idx.rebuild_index(&vault, &[]).unwrap();
+            assert!(
+                idx.search("symlinkleaktoken", 10).unwrap().is_empty(),
+                "symlinked file must not be indexed"
+            );
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
+    }
+
+    #[test]
+    fn audit_search_with_tag_finds_tagged_note_beyond_top_20_global_hits() {
+        let idx = SearchIndex::new();
+        for i in 0..25 {
+            idx.index_note(
+                &format!("untagged-{}", i),
+                "Roadmap",
+                "# Roadmap\n\nRoadmap details",
+                1000 + i,
+            )
+            .unwrap();
+        }
+        idx.index_note(
+            "tagged-deep",
+            "Side Note",
+            "# Side Note\n\nMentions roadmap once #work",
+            1,
+        )
+        .unwrap();
+
+        let hits = idx.search_with_tag("roadmap", Some("work"), 20).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, "tagged-deep");
     }
 }

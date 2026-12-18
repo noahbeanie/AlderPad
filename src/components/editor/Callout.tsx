@@ -134,6 +134,23 @@ declare module "@tiptap/core" {
   }
 }
 
+export function matchCalloutBlock(
+  src: string,
+): { raw: string; variant: CalloutVariant; body: string } | null {
+  const match = src.match(
+    /^> \[!(NOTE|TIP|WARNING|INFO)\][ \t]*(?:\r?\n|$)((?:> ?[^\r\n]*(?:\r?\n|$))*)/i,
+  );
+  if (!match) return null;
+  const variant = match[1].toLowerCase() as CalloutVariant;
+  const body = (match[2] || "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/^> ?/, ""))
+    .join("\n")
+    .trim();
+  return { raw: match[0], variant, body };
+}
+
 export const Callout = Node.create({
   name: "callout",
   group: "block",
@@ -258,25 +275,17 @@ export const Callout = Node.create({
     name: "callout",
     level: "block" as const,
     start: (src: string) => {
-      const idx = src.search(/^> \[!(NOTE|TIP|WARNING|INFO)\]/m);
+      const idx = src.search(/^> \[!(NOTE|TIP|WARNING|INFO)\]/im);
       return idx >= 0 ? idx : -1;
     },
     tokenize(src: string, _tokens: MarkdownToken[], lexer) {
-      const match = src.match(
-        /^> \[!(NOTE|TIP|WARNING|INFO)\][ \t]*\n((?:> ?[^\n]*(?:\n|$))*)/i,
-      );
-      if (!match) return undefined;
-      const variant = match[1].toLowerCase() as CalloutVariant;
-      const body = (match[2] || "")
-        .split("\n")
-        .map((line) => line.replace(/^> ?/, ""))
-        .join("\n")
-        .trim();
+      const matched = matchCalloutBlock(src);
+      if (!matched) return undefined;
       return {
         type: "callout",
-        raw: match[0],
-        calloutType: variant,
-        tokens: lexer.blockTokens(body || " "),
+        raw: matched.raw,
+        calloutType: matched.variant,
+        tokens: lexer.blockTokens(matched.body || " "),
       };
     },
   },
