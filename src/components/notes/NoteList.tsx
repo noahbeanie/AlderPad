@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { useNotes } from "../../context/NotesContext";
 import { ListItem } from "../ui";
-import { cleanTitle } from "../../lib/utils";
+import { cleanTitle, getErrorMessage } from "../../lib/utils";
 import * as notesService from "../../services/notes";
 import { FolderTreeView } from "./FolderTreeView";
 import {
@@ -151,6 +151,12 @@ const NoteItemWithMenu = memo(function NoteItemWithMenu({
       await onRefreshSettings();
     } catch (error) {
       console.error("Failed to pin/unpin note:", error);
+      toast.error(
+        getErrorMessage(
+          error,
+          isPinned ? "Failed to unpin note" : "Failed to pin note",
+        ),
+      );
     }
   }, [id, isPinned, onPin, onUnpin, onRefreshSettings]);
 
@@ -160,9 +166,11 @@ const NoteItemWithMenu = memo(function NoteItemWithMenu({
       if (folder) {
         const filepath = `${folder}/${id}.md`;
         await invoke("copy_to_clipboard", { text: filepath });
+        toast.success("Path copied to clipboard");
       }
     } catch (error) {
       console.error("Failed to copy filepath:", error);
+      toast.error(getErrorMessage(error, "Failed to copy path"));
     }
   }, [id]);
 
@@ -334,8 +342,8 @@ export function NoteList({
 
   if (isLoading && notes.length === 0) {
     return (
-      <div className="p-4 text-center text-text-muted select-none">
-        Loading...
+      <div className="p-4 text-center text-sm text-text-muted select-none">
+        Loading…
       </div>
     );
   }
@@ -343,7 +351,7 @@ export function NoteList({
   if (hasSearchQuery && displayItems.length === 0) {
     return (
       <div className="p-4 text-center text-sm text-text-muted select-none">
-        {isBackendSearching ? "Searching..." : "No results found"}
+        {isBackendSearching ? "Searching…" : "No results found"}
       </div>
     );
   }

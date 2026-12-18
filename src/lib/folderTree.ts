@@ -129,6 +129,7 @@ export function getVisibleItems(
   pinnedNotes: NoteMetadata[],
   pinnedIds: Set<string>,
   collapsedFolders: Set<string>,
+  collapsedSections?: Set<string>,
 ): TreeItem[] {
   const items: TreeItem[] = [];
 
@@ -145,19 +146,25 @@ export function getVisibleItems(
   }
 
   // 1. All pinned notes (unfiled + folder shortcuts)
-  for (const note of pinnedNotes) {
-    items.push({ type: "note", id: note.id });
+  if (!collapsedSections?.has("pinned")) {
+    for (const note of pinnedNotes) {
+      items.push({ type: "note", id: note.id });
+    }
   }
 
   // 2. All folders (in user's custom drag order)
-  for (const folder of tree.folders) {
-    walkFolder(folder);
+  if (!collapsedSections?.has("folders")) {
+    for (const folder of tree.folders) {
+      walkFolder(folder);
+    }
   }
 
   // 3. Unpinned top-level notes
-  for (const note of tree.rootNotes) {
-    if (!pinnedIds.has(note.id)) {
-      items.push({ type: "note", id: note.id });
+  if (!collapsedSections?.has("notes")) {
+    for (const note of tree.rootNotes) {
+      if (!pinnedIds.has(note.id)) {
+        items.push({ type: "note", id: note.id });
+      }
     }
   }
 

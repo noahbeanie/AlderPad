@@ -149,7 +149,7 @@ export function TableControls({
     editor.chain().focus().addRowAfter().run();
   }, [editor]);
 
-  if (!editor || !rect) return null;
+  if (!editor || !editor.isEditable || !rect) return null;
 
   const pillBtn =
     "px-1.5 py-0.5 rounded text-[11px] font-medium text-text-muted hover:text-text hover:bg-bg-muted transition-colors cursor-pointer whitespace-nowrap";

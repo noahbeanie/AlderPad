@@ -64,7 +64,7 @@ export const LinkEditor = ({
 
   return (
     <div
-      className={`flex gap-0.5 bg-bg border border-border rounded-lg shadow-md p-1.5 ${
+      className={`flex gap-0.5 bg-bg border border-border rounded-xl shadow-lg p-1.5 ${
         needsText ? "flex-col items-stretch" : "items-center"
       }`}
     >
@@ -75,8 +75,8 @@ export const LinkEditor = ({
             type="text"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Link text..."
-            className="w-70 h-9"
+            placeholder="Link text…"
+            className="w-70 h-8"
             onKeyDown={handleKeyDown}
             tabIndex={0}
           />
@@ -86,8 +86,8 @@ export const LinkEditor = ({
           type="url"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="Enter URL..."
-          className={needsText ? "w-70 h-9" : "w-55 h-9"}
+          placeholder="Enter URL…"
+          className={needsText ? "w-70 h-8" : "w-55 h-8"}
           onKeyDown={handleKeyDown}
           tabIndex={0}
         />
@@ -113,6 +113,7 @@ export const LinkEditor = ({
             title="Remove link"
             size="xs"
             variant="ghost"
+            className="hover:text-danger hover:bg-danger/10"
           >
             <LinkOffIcon className="w-4.5 h-4.5 stroke-[1.5]" />
           </IconButton>

@@ -131,6 +131,7 @@ export function KeyboardShortcutsModal({
               </button>
             )}
             <button
+              type="button"
               onClick={onClose}
               aria-label="Close"
               className="p-1 rounded-md text-text-muted hover:text-text hover:bg-bg-muted transition-colors cursor-pointer"

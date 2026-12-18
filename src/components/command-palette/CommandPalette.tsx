@@ -237,6 +237,7 @@ export function CommandPalette({
         {
           id: "duplicate-note",
           label: "Duplicate Current Note",
+          shortcut: getShortcutLabel("duplicateNote"),
           icon: <CopyIcon className="w-4.5 h-4.5 stroke-[1.5]" />,
           action: async () => {
             try {
@@ -342,6 +343,7 @@ export function CommandPalette({
         {
           id: "download-pdf",
           label: "Print as PDF",
+          shortcut: getShortcutLabel("printNote"),
           icon: <DownloadIcon className="w-4.5 h-4.5 stroke-[1.5]" />,
           action: async () => {
             try {
@@ -419,9 +421,9 @@ export function CommandPalette({
       );
     }
 
-    // Focus mode and source toggle
-    baseCommands.push(
-      {
+    // Focus mode (only when a note is open or already in focus mode) and source toggle
+    if (currentNote || focusMode) {
+      baseCommands.push({
         id: "focus-mode",
         label: focusMode ? "Exit Focus Mode" : "Enter Focus Mode",
         shortcut: getShortcutLabel("focusMode"),
@@ -430,18 +432,18 @@ export function CommandPalette({
           onToggleFocusMode?.();
           onClose();
         },
+      });
+    }
+    baseCommands.push({
+      id: "toggle-source",
+      label: "Toggle Markdown Source",
+      shortcut: getShortcutLabel("toggleSourceMode"),
+      icon: <MarkdownIcon className="w-4.5 h-4.5 stroke-[1.5]" />,
+      action: () => {
+        window.dispatchEvent(new CustomEvent("toggle-source-mode"));
+        onClose();
       },
-      {
-        id: "toggle-source",
-        label: "Toggle Markdown Source",
-        shortcut: getShortcutLabel("toggleSourceMode"),
-        icon: <MarkdownIcon className="w-4.5 h-4.5 stroke-[1.5]" />,
-        action: () => {
-          window.dispatchEvent(new CustomEvent("toggle-source-mode"));
-          onClose();
-        },
-      },
-    );
+    });
 
     // Open notes folder
     if (notesFolder) {
@@ -751,7 +753,7 @@ export function CommandPalette({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search notes, or type > for commands..."
+            placeholder="Search notes, or type > for commands…"
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="off"
@@ -764,7 +766,7 @@ export function CommandPalette({
         <div ref={listRef} className="overflow-y-auto h-full p-2.5 flex-1">
           {allItems.length === 0 ? (
             <div className="text-sm font-medium opacity-50 text-text-muted p-2">
-              {isSearchingBackend ? "Searching..." : "No results found"}
+              {isSearchingBackend ? "Searching…" : "No results found"}
             </div>
           ) : (
             <>
@@ -799,6 +801,7 @@ export function CommandPalette({
                           iconText={firstLetter}
                           variant="note"
                           isSelected={selectedIndex === i}
+                          onMouseEnter={() => setSelectedIndex(i)}
                           onClick={allItems[i].action}
                         />
                       </div>
@@ -822,6 +825,7 @@ export function CommandPalette({
                           shortcut={cmd.shortcut}
                           icon={cmd.icon}
                           isSelected={selectedIndex === index}
+                          onMouseEnter={() => setSelectedIndex(index)}
                           onClick={cmd.action}
                         />
                       </div>

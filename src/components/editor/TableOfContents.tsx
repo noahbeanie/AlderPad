@@ -47,10 +47,8 @@ export function TableOfContents({
     if (!editor) return;
     extractHeadings();
     editor.on("update", extractHeadings);
-    editor.on("transaction", extractHeadings);
     return () => {
       editor.off("update", extractHeadings);
-      editor.off("transaction", extractHeadings);
     };
   }, [editor, extractHeadings]);
 
@@ -106,23 +104,24 @@ export function TableOfContents({
       data-toc-rail
       className="hidden lg:flex flex-col w-52 shrink-0 border-l border-border bg-bg-secondary/40 px-3 py-5 overflow-y-auto select-none"
     >
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-text-muted/70 mb-2.5 px-1.5">
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-2.5 px-1.5">
         Outline
       </div>
       {headings.length === 0 ? (
-        <p className="text-xs text-text-muted/60 px-1.5 leading-relaxed">
+        <p className="text-xs text-text-muted px-1.5 leading-relaxed">
           Add headings (H1–H3) to see a quick outline here.
         </p>
       ) : (
-        <nav className="space-y-0.5">
+        <nav aria-label="Outline" className="space-y-0.5">
           {headings.map((h, idx) => (
             <button
               key={h.id}
               type="button"
+              aria-current={idx === activeIndex ? "location" : undefined}
               onClick={() => scrollToHeading(h, idx)}
               style={{ paddingLeft: `${(h.level - 1) * 10 + 8}px` }}
               className={cn(
-                "w-full text-left py-1 pr-2 rounded text-xs truncate transition-colors cursor-pointer",
+                "w-full text-left py-1 pr-2 rounded text-xs truncate transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
                 idx === activeIndex
                   ? "bg-bg-muted text-accent font-medium"
                   : "text-text-muted hover:text-text hover:bg-bg-muted/60",

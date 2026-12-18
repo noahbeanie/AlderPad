@@ -196,6 +196,7 @@ export function EditorWidthHandles({ containerRef }: EditorWidthHandlesProps) {
         role="separator"
         aria-orientation="vertical"
         aria-label="Resize editor width (left)"
+        title="Drag to resize · Double-click to reset"
         className={cn(
           "absolute top-0 h-full w-3 cursor-col-resize pointer-events-auto group",
           isDragging && "z-20",
@@ -209,8 +210,10 @@ export function EditorWidthHandles({ containerRef }: EditorWidthHandlesProps) {
       >
         <div
           className={cn(
-            "absolute left-1/2 -translate-x-1/2 top-0 h-full w-0.75 rounded-full bg-border transition-opacity duration-150",
-            isDragging ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+            "absolute left-1/2 -translate-x-1/2 top-0 h-full w-0.75 rounded-full transition-all duration-150",
+            isDragging
+              ? "opacity-100 bg-accent/65"
+              : "opacity-0 group-hover:opacity-100 bg-text-muted/35",
           )}
         />
       </div>
@@ -220,6 +223,7 @@ export function EditorWidthHandles({ containerRef }: EditorWidthHandlesProps) {
         role="separator"
         aria-orientation="vertical"
         aria-label="Resize editor width (right)"
+        title="Drag to resize · Double-click to reset"
         className={cn(
           "absolute top-0 h-full w-3 cursor-col-resize pointer-events-auto group",
           isDragging && "z-20",
@@ -233,8 +237,10 @@ export function EditorWidthHandles({ containerRef }: EditorWidthHandlesProps) {
       >
         <div
           className={cn(
-            "absolute left-1/2 -translate-x-1/2 top-0 h-full w-0.75 rounded-full bg-border transition-opacity duration-150",
-            isDragging ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+            "absolute left-1/2 -translate-x-1/2 top-0 h-full w-0.75 rounded-full transition-all duration-150",
+            isDragging
+              ? "opacity-100 bg-accent/65"
+              : "opacity-0 group-hover:opacity-100 bg-text-muted/35",
           )}
         />
       </div>

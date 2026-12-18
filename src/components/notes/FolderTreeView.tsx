@@ -16,7 +16,7 @@ import {
   type TreeItem,
 } from "../../lib/folderTree";
 import { FolderNameDialog } from "./FolderNameDialog";
-import { cleanTitle, formatCompactAge } from "../../lib/utils";
+import { cleanTitle, formatCompactAge, getErrorMessage } from "../../lib/utils";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -182,6 +182,7 @@ const FileItem = memo(function FileItem({
     transition,
     isDragging,
     isOver,
+    active,
   } = useSortable({
     id: sortableId,
     data: {
@@ -205,6 +206,12 @@ const FileItem = memo(function FileItem({
         await (isPinned ? onUnpin(note.id) : onPin(note.id));
       } catch (error) {
         console.error("Failed to pin/unpin note:", error);
+        toast.error(
+          getErrorMessage(
+            error,
+            isPinned ? "Failed to unpin note" : "Failed to pin note",
+          ),
+        );
       }
     },
     [note.id, isPinned, onPin, onUnpin],
@@ -215,9 +222,11 @@ const FileItem = memo(function FileItem({
       const folder = await notesService.getNotesFolder();
       if (folder) {
         await invoke("copy_to_clipboard", { text: `${folder}/${note.id}.md` });
+        toast.success("Path copied to clipboard");
       }
     } catch (error) {
       console.error("Failed to copy filepath:", error);
+      toast.error(getErrorMessage(error, "Failed to copy path"));
     }
   }, [note.id]);
 
@@ -261,6 +270,12 @@ const FileItem = memo(function FileItem({
     e.stopPropagation();
   };
 
+  const isValidDropOver =
+    isOver &&
+    active?.data.current?.type === "note" &&
+    (sortableScope !== "__pinned__" ||
+      active.data.current.scope === "__pinned__");
+
   return (
     <ContextMenu.Root>
       <ContextMenu.Trigger asChild>
@@ -275,7 +290,7 @@ const FileItem = memo(function FileItem({
           className={`group/note relative flex items-center gap-2 h-8 cursor-pointer rounded-lg select-none transition-colors ${
             isDragging
               ? "opacity-40 z-20"
-              : isOver
+              : isValidDropOver
                 ? "bg-accent/12 ring-1 ring-accent"
                 : isHighlighted || isSelectedShortcut
                   ? "bg-bg-emphasis/90 text-text font-medium group-focus/notelist:ring-1 group-focus/notelist:ring-text-muted/40"
@@ -335,7 +350,7 @@ const FileItem = memo(function FileItem({
                     ? "pr-0.5"
                     : menuOpen
                       ? "hidden"
-                      : "min-w-6 flex items-center justify-end pr-0.5 group-hover/note:hidden"
+                      : "min-w-6 flex items-center justify-end pr-0.5 group-hover/note:hidden group-focus-within/note:hidden"
                 }`}
               >
                 {formatCompactAge(note.modified, nowMs)}
@@ -351,7 +366,7 @@ const FileItem = memo(function FileItem({
                   ? "flex text-accent/80 group-hover/note:text-accent hover:bg-bg-emphasis"
                   : menuOpen
                     ? "flex text-text-muted hover:text-text hover:bg-bg-emphasis"
-                    : "hidden group-hover/note:flex text-text-muted hover:text-text hover:bg-bg-emphasis"
+                    : "hidden group-hover/note:flex group-focus-within/note:flex text-text-muted hover:text-text hover:bg-bg-emphasis"
               }`}
             >
               <PinIcon
@@ -694,7 +709,9 @@ const FolderItemComponent = memo(function FolderItem({
               {noteCount > 0 && (
                 <span
                   className={`w-6 h-6 items-center justify-center text-[11px] text-text-muted/55 tabular-nums ${
-                    menuOpen ? "hidden" : "flex group-hover/folder:hidden"
+                    menuOpen
+                      ? "hidden"
+                      : "flex group-hover/folder:hidden group-focus-within/folder:hidden"
                   }`}
                 >
                   {noteCount}
@@ -706,7 +723,9 @@ const FolderItemComponent = memo(function FolderItem({
                 title={`New note in ${folder.name}`}
                 aria-label={`New note in ${folder.name}`}
                 className={`w-6 h-6 rounded-md items-center justify-center text-text-muted hover:text-text hover:bg-bg-emphasis transition-colors cursor-pointer ${
-                  menuOpen ? "flex" : "hidden group-hover/folder:flex"
+                  menuOpen
+                    ? "flex"
+                    : "hidden group-hover/folder:flex group-focus-within/folder:flex"
                 }`}
               >
                 <PlusIcon className="w-3.5 h-3.5 stroke-[1.8]" />
@@ -1201,8 +1220,15 @@ export function FolderTreeView({
 
   // Flat list of visible items for keyboard navigation
   const visibleItems = useMemo(
-    () => getVisibleItems(tree, allPinnedNotes, pinnedIds, collapsedFolders),
-    [tree, allPinnedNotes, pinnedIds, collapsedFolders],
+    () =>
+      getVisibleItems(
+        tree,
+        allPinnedNotes,
+        pinnedIds,
+        collapsedFolders,
+        collapsedSections,
+      ),
+    [tree, allPinnedNotes, pinnedIds, collapsedFolders, collapsedSections],
   );
 
   // Visible note IDs in order (for Shift+Click range computation)
@@ -1495,7 +1521,17 @@ export function FolderTreeView({
               label="Folders"
               isCollapsed={isFoldersCollapsed}
               onToggle={() => handleToggleSection("folders")}
-              action={newNoteAndFolderActions}
+              action={
+                <button
+                  type="button"
+                  onClick={handleRequestNewTopFolder}
+                  title="New folder"
+                  aria-label="New folder"
+                  className="w-6 h-6 rounded-md flex items-center justify-center text-text-muted/75 hover:text-text hover:bg-bg-muted transition-colors cursor-pointer"
+                >
+                  <FolderPlusIcon className="w-3.75 h-3.75 stroke-[1.6]" />
+                </button>
+              }
             />
             {!isFoldersCollapsed && (
               <div className="flex flex-col gap-0.5">
@@ -1543,7 +1579,7 @@ export function FolderTreeView({
             hasPinned || hasFolders ? "mt-2 pt-1.5 border-t border-border/50" : ""
           } ${isOverRoot ? "bg-accent/10 ring-1 ring-accent/50" : ""}`}
         >
-          {(unpinnedRootNotes.length > 0 || !hasFolders) && (
+          {(unpinnedRootNotes.length > 0 || (!hasFolders && !hasPinned)) && (
             <div className="mb-1">
               <SectionHeader
                 label="Notes"

@@ -8,15 +8,19 @@
 :root {
   --color-bg: #fcfbf7;
   --color-bg-secondary: #f4f1ea;
+  --color-surface: #f7f4ed;
   --color-bg-muted: rgba(45, 42, 36, 0.06);
   --color-bg-emphasis: rgba(45, 42, 36, 0.1);
   --color-text: #22201c;
-  --color-text-muted: #726c60;
+  --color-text-muted: #686257;
   --color-text-inverse: #fcfbf7;
-  --color-border: rgba(45, 42, 36, 0.09);
+  --color-border: rgba(45, 42, 36, 0.1);
   --color-accent: #3d6347;
-  --color-selection: rgba(217, 169, 78, 0.34);
-  --color-highlight: rgba(234, 189, 86, 0.36);
+  --color-danger: #c0392b;
+  --color-callout-warning: #8f5b10;
+  --color-callout-info: #2c567d;
+  --color-selection: rgba(61, 99, 71, 0.22);
+  --color-highlight: rgba(234, 189, 86, 0.38);
 
   /* Editor font settings - simplified (overridden by ThemeContext) */
   --editor-font-family:
@@ -24,7 +28,7 @@
     Arial, sans-serif;
   --editor-base-font-size: 15px;
   --editor-bold-weight: 600;
-  --editor-line-height: 1.65;
+  --editor-line-height: 1.6;
   --editor-paragraph-spacing: 0.875em;
 
   /* Computed header sizes (set by ThemeContext based on base size) */
@@ -54,15 +58,19 @@
 .dark {
   --color-bg: #181714;
   --color-bg-secondary: #12110f;
-  --color-bg-muted: rgba(244, 241, 234, 0.06);
-  --color-bg-emphasis: rgba(244, 241, 234, 0.1);
+  --color-surface: #1f1e1a;
+  --color-bg-muted: rgba(244, 241, 234, 0.065);
+  --color-bg-emphasis: rgba(244, 241, 234, 0.11);
   --color-text: #f3efe6;
-  --color-text-muted: #9e978b;
+  --color-text-muted: #a69f92;
   --color-text-inverse: #141311;
-  --color-border: rgba(244, 241, 234, 0.08);
+  --color-border: rgba(244, 241, 234, 0.1);
   --color-accent: #7da886;
-  --color-selection: rgba(217, 169, 78, 0.3);
-  --color-highlight: rgba(217, 169, 78, 0.28);
+  --color-danger: #e57373;
+  --color-callout-warning: #e5b05c;
+  --color-callout-info: #7fb0df;
+  --color-selection: rgba(125, 168, 134, 0.28);
+  --color-highlight: rgba(217, 169, 78, 0.3);
 
   /* Syntax highlighting colors - Dark */
   --color-syntax-keyword: #e06c75;
@@ -100,6 +108,7 @@
   /* Background colors */
   --color-bg: var(--color-bg);
   --color-bg-secondary: var(--color-bg-secondary);
+  --color-surface: var(--color-surface);
   --color-bg-muted: var(--color-bg-muted);
   --color-bg-emphasis: var(--color-bg-emphasis);
 
@@ -111,8 +120,11 @@
   /* Border colors */
   --color-border: var(--color-border);
 
-  /* Accent colors */
+  /* Semantic accent colors */
   --color-accent: var(--color-accent);
+  --color-danger: var(--color-danger);
+  --color-callout-warning: var(--color-callout-warning);
+  --color-callout-info: var(--color-callout-info);
 }
 
 /* Base styles */
@@ -154,6 +166,32 @@ body {
 
 ::-moz-selection {
   background-color: var(--color-selection);
+}
+
+/* Subtle themed scrollbars across Windows, Linux, and macOS */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-text-muted) 32%, transparent) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--color-text-muted) 28%, transparent);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--color-text-muted) 52%, transparent);
 }
 
 /* Hide scrollbar while allowing scroll */
@@ -199,6 +237,12 @@ body {
 /* Mac-specific tooltip */
 .platform-mac .prose a::after {
   content: "⌘ + click to open";
+}
+
+/* In-note anchor links open on single click */
+.prose a[href^="#"]::after,
+.platform-mac .prose a[href^="#"]::after {
+  content: "Click to jump";
 }
 
 .prose a:hover::after {
@@ -289,6 +333,16 @@ html.dark {
     :where([class~="not-prose"], [class~="not-prose"] *)
   ) {
   color: var(--color-text);
+  scroll-margin-top: 1.5rem;
+}
+
+/* TipTap empty-editor placeholder */
+.ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: color-mix(in srgb, var(--color-text-muted) 72%, transparent);
+  pointer-events: none;
+  float: left;
+  height: 0;
 }
 
 /* Headings - all use the same font family with computed sizes */
@@ -376,6 +430,7 @@ html.dark {
 .code-block-wrapper pre {
   background-color: var(--color-bg-muted);
   color: var(--color-text);
+  border: 1px solid var(--color-border);
   border-radius: 0.5rem;
   padding: 2rem 1rem 0.75rem;
   overflow-x: auto;
@@ -674,16 +729,26 @@ html.dark {
 .prose
   :where(blockquote):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
   color: var(--color-text-muted);
-  border-left-color: var(--color-border);
-  border-inline-start-color: var(--color-border);
+  border-left-color: color-mix(in srgb, var(--color-text) 20%, transparent);
+  border-inline-start-color: color-mix(in srgb, var(--color-text) 20%, transparent);
 }
 
-/* Search match highlighting - uses the selection color */
+/* Search match highlighting - distinct from selection and ==highlight== */
 .search-match {
-  background-color: color-mix(in srgb, var(--color-selection), transparent 50%);
+  background-color: rgba(234, 179, 8, 0.24);
+  border-radius: 2px;
 }
 .search-match-active {
-  background-color: var(--color-selection);
+  background-color: rgba(245, 158, 11, 0.45);
+  outline: 1.5px solid rgba(217, 119, 6, 0.65);
+  border-radius: 2px;
+}
+.dark .search-match {
+  background-color: rgba(250, 204, 21, 0.2);
+}
+.dark .search-match-active {
+  background-color: rgba(251, 191, 36, 0.36);
+  outline: 1.5px solid rgba(251, 191, 36, 0.7);
 }
 
 /* Horizontal rules */
@@ -901,7 +966,7 @@ ul[data-type="taskList"] li > div > p {
   margin: 0;
 }
 
-ul[data-type="taskList"] li[data-checked="true"] > div {
+ul[data-type="taskList"] li[data-checked="true"] > div > p {
   text-decoration: line-through;
   opacity: 0.6;
 }
@@ -1036,134 +1101,120 @@ table.not-prose th {
   position: relative;
 }
 
-/* Radix UI tooltip animations */
-@keyframes tooltip-fade-in {
+/* Composable UI enter/exit animations (opacity + scale + translate) */
+@keyframes ui-enter {
   from {
-    opacity: 0;
+    opacity: var(--ui-enter-opacity, 1);
+    transform: translate3d(
+        var(--ui-enter-tx, 0),
+        var(--ui-enter-ty, 0),
+        0
+      )
+      scale(var(--ui-enter-scale, 1));
   }
   to {
     opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
-@keyframes tooltip-fade-out {
+@keyframes ui-exit {
   from {
     opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
   to {
-    opacity: 0;
-  }
-}
-
-@keyframes tooltip-zoom-in {
-  from {
-    transform: scale(0.95);
-  }
-  to {
-    transform: scale(1);
-  }
-}
-
-@keyframes tooltip-zoom-out {
-  from {
-    transform: scale(1);
-  }
-  to {
-    transform: scale(0.95);
-  }
-}
-
-@keyframes tooltip-slide-in-from-top {
-  from {
-    transform: translateY(-2px);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-@keyframes tooltip-slide-in-from-top-4 {
-  from {
-    transform: translateY(-4px);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-@keyframes tooltip-slide-in-from-bottom {
-  from {
-    transform: translateY(2px);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-@keyframes tooltip-slide-in-from-left {
-  from {
-    transform: translateX(-2px);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-
-@keyframes tooltip-slide-in-from-right {
-  from {
-    transform: translateX(2px);
-  }
-  to {
-    transform: translateX(0);
+    opacity: var(--ui-exit-opacity, 1);
+    transform: translate3d(
+        var(--ui-exit-tx, 0),
+        var(--ui-exit-ty, 0),
+        0
+      )
+      scale(var(--ui-exit-scale, 1));
   }
 }
 
 .animate-in {
+  animation-name: ui-enter;
   animation-duration: 150ms;
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   animation-fill-mode: both;
 }
 
 .animate-out {
-  animation-duration: 100ms;
+  animation-name: ui-exit;
+  animation-duration: 110ms;
   animation-timing-function: ease-out;
   animation-fill-mode: both;
 }
 
+.fade-in,
 .fade-in-0 {
-  animation-name: tooltip-fade-in;
+  --ui-enter-opacity: 0;
 }
 
+.fade-out,
 .fade-out-0 {
-  animation-name: tooltip-fade-out;
+  --ui-exit-opacity: 0;
 }
 
 .zoom-in-95 {
-  animation-name: tooltip-zoom-in;
+  --ui-enter-scale: 0.96;
 }
 
 .zoom-out-95 {
-  animation-name: tooltip-zoom-out;
+  --ui-exit-scale: 0.96;
+}
+
+.slide-in-from-top-1 {
+  --ui-enter-ty: -4px;
 }
 
 .slide-in-from-top-2 {
-  animation-name: tooltip-slide-in-from-top;
+  --ui-enter-ty: -6px;
 }
 
 .slide-in-from-top-4 {
-  animation-name: tooltip-slide-in-from-top-4;
+  --ui-enter-ty: -12px;
 }
 
 .slide-in-from-bottom-2 {
-  animation-name: tooltip-slide-in-from-bottom;
+  --ui-enter-ty: 6px;
 }
 
 .slide-in-from-left-2 {
-  animation-name: tooltip-slide-in-from-left;
+  --ui-enter-tx: -6px;
 }
 
 .slide-in-from-right-2 {
-  animation-name: tooltip-slide-in-from-right;
+  --ui-enter-tx: 6px;
+}
+
+/* Indeterminate progress bar animation */
+@keyframes indeterminate-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.animate-indeterminate {
+  width: 35%;
+  animation: indeterminate-slide 1.3s ease-in-out infinite;
+}
+
+/* Suppress motion for users who prefer reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Suppress all transitions during interface zoom changes */

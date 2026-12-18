@@ -109,6 +109,7 @@ export function EmojiPicker({ onSelect, onCancel }: EmojiPickerProps) {
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -125,8 +126,16 @@ export function EmojiPicker({ onSelect, onCancel }: EmojiPickerProps) {
   }, [query]);
 
   useEffect(() => {
-    setTimeout(() => inputRef.current?.focus(), 10);
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 10);
+    return () => window.clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    const activeEl = gridRef.current?.querySelector(
+      `[data-emoji-index="${selectedIndex}"]`,
+    );
+    activeEl?.scrollIntoView({ block: "nearest" });
+  }, [selectedIndex]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -179,28 +188,32 @@ export function EmojiPicker({ onSelect, onCancel }: EmojiPickerProps) {
           No matching emoji
         </div>
       ) : (
-        <div className="grid grid-cols-8 gap-0.5 max-h-48 overflow-y-auto">
-          {filtered.map((item, idx) => (
-            <button
-              key={`${item.emoji}-${item.label}`}
-              type="button"
-              title={item.label}
-              onMouseEnter={() => setSelectedIndex(idx)}
-              onClick={() => onSelect(item.emoji)}
-              className={`w-7.5 h-7.5 rounded-md flex items-center justify-center text-base transition-colors cursor-pointer ${
-                idx === selectedIndex
-                  ? "bg-bg-emphasis ring-1 ring-accent/40"
-                  : "hover:bg-bg-muted"
-              }`}
-            >
-              {item.emoji}
-            </button>
-          ))}
-        </div>
+      <div
+        ref={gridRef}
+        className="grid grid-cols-8 gap-0.5 max-h-48 overflow-y-auto"
+      >
+        {filtered.map((item, idx) => (
+          <button
+            key={`${item.emoji}-${item.label}`}
+            data-emoji-index={idx}
+            type="button"
+            title={item.label}
+            onMouseEnter={() => setSelectedIndex(idx)}
+            onClick={() => onSelect(item.emoji)}
+            className={`w-7.5 h-7.5 rounded-md flex items-center justify-center text-base transition-colors cursor-pointer ${
+              idx === selectedIndex
+                ? "bg-bg-emphasis ring-1 ring-accent/40"
+                : "hover:bg-bg-muted"
+            }`}
+          >
+            {item.emoji}
+          </button>
+        ))}
+      </div>
       )}
-      <div className="flex items-center justify-between text-[11px] text-text-muted/75 px-1 pt-0.5 border-t border-border/60">
+      <div className="flex items-center justify-between text-[11px] text-text-muted px-1 pt-1 border-t border-border">
         <span className="truncate">{activeItem ? activeItem.label : ""}</span>
-        <span className="shrink-0 opacity-70">Enter to insert</span>
+        <span className="shrink-0">Enter to insert</span>
       </div>
     </div>
   );

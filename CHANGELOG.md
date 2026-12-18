@@ -2,6 +2,14 @@
 
 All notable changes to AlderPad are documented in this file.
 
+## [0.1.8] - 2026-12-18
+
+- **Settings overhaul:** Rebuilt **Settings** with refreshed card and row styling, segmented controls for font family and text direction, joined steppers for font size and line height, clickable zoom reset, exact pixel hints for page width, accurate light/dark/system theme previews, and a compact live preview placed directly above typography controls.
+- **General & Storage tabs:** Split the old **Folder** tab into focused **General** (library, default note naming, templates) and **Storage** (recently deleted, unused attachments, ignored folders) tabs, adding a confirmation prompt before permanently deleting a trashed note and an unused attachment count badge.
+- **Streamlined About tab & in-app Changelog:** Removed extraneous info from **Settings → About** and added a **Changelog** button that opens a navigable release-history modal with version rail, `Current` / `New` badges, and keyboard stepping (`←`/`→`).
+- **Editor & menu polish:** Added distinct text-selection vs. highlight colors, thin theme-matched scrollbars, subtle code-block borders, placeholder text styling, hover-to-select and category headers in the slash command menu, active checkmarks and `assets/` attachment opening in the bubble menu, soft wrapping in source mode, scoped strikethrough on completed checklist items (so nested unchecked subtasks stay legible), and read-only safety guards on interactive blocks.
+- **Sidebar, navigation & modal refinements:** Merged the duplicate collapsed-sidebar expand buttons into a single icon cross-fade, aligned top window spacing across Linux and Settings, fixed drag-overlay icons and truncated labels for folders, added toast feedback for copy-path and pin errors, skipped collapsed sections during keyboard navigation, preserved sidebar visibility when exiting focus mode, prevented the command palette from stealing focus from newly opened dialogs, and added error states and `Esc` handling across search and templates modals.
+
 ## [0.1.7] - 2026-12-17
 
 - **In-app patch notes modal:** Added a note icon to the sidebar update alert above **Settings** so you can read formatted release notes (bullets, bold text, and inline code) in a modal before or during an update, with quick actions to view on GitHub or install right away.

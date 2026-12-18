@@ -23,6 +23,7 @@ import {
   SearchIcon,
   AddNoteIcon,
   CalendarIcon,
+  FolderIcon,
   FolderPlusIcon,
   NoteIcon,
   PencilIcon,
@@ -32,7 +33,8 @@ import {
   DownloadIcon,
   SpinnerIcon,
 } from "../icons";
-import { isWindows } from "../../lib/platform";
+import { isMac } from "../../lib/platform";
+import { cleanTitle } from "../../lib/utils";
 import { useShortcuts } from "../../context/ThemeContext";
 import { useUpdates } from "../../context/UpdateContext";
 import * as notesService from "../../services/notes";
@@ -61,6 +63,7 @@ export function Sidebar({
   templatesVersion = 0,
 }: SidebarProps) {
   const {
+    notes,
     createNote,
     createNoteWithContent,
     openDailyNote,
@@ -80,7 +83,10 @@ export function Sidebar({
   const [folderDialogParent, setFolderDialogParent] = useState("");
   const [foldersEnabled, setFoldersEnabled] = useState(true);
   const [dragLabel, setDragLabel] = useState<string | null>(null);
+  const [dragType, setDragType] = useState<"note" | "folder">("note");
   const [dragCount, setDragCount] = useState(1);
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
   const [multiSelectedNoteIds, setMultiSelectedNoteIds] = useState<Set<string>>(new Set());
   const [lastClickedNoteId, setLastClickedNoteId] = useState<string | null>(null);
   const multiSelectedRef = useRef(multiSelectedNoteIds) as RefObject<Set<string>>;
@@ -148,10 +154,12 @@ export function Sidebar({
     const data = event.active.data.current;
     if (data?.type === "note") {
       const noteId = data.id as string;
+      const found = notesRef.current.find((n) => n.id === noteId);
       const leaf = noteId.includes("/")
         ? noteId.substring(noteId.lastIndexOf("/") + 1)
         : noteId;
-      setDragLabel(leaf);
+      setDragType("note");
+      setDragLabel(cleanTitle(found?.title || leaf));
 
       // Multi-select: if dragged note is in selection, drag all; otherwise reset
       const selected = multiSelectedRef.current!;
@@ -166,6 +174,7 @@ export function Sidebar({
       const name = path.includes("/")
         ? path.substring(path.lastIndexOf("/") + 1)
         : path;
+      setDragType("folder");
       setDragLabel(name);
       setDragCount(1);
     }
@@ -483,35 +492,25 @@ export function Sidebar({
     return (
       <div className="relative w-full h-full bg-bg-secondary border-r border-border flex flex-col items-center select-none">
         {/* Top window drag spacer */}
-        {!isWindows && (
+        {isMac && (
           <div className="h-9 shrink-0 w-full" data-tauri-drag-region />
         )}
         <div
-          className={`flex flex-col items-center gap-1.5 w-full px-1.5 pb-2${isWindows ? " pt-2.5" : ""}`}
+          className={`flex flex-col items-center gap-1.5 w-full px-1.5 pb-2${!isMac ? " pt-2.5" : ""}`}
         >
           <Tooltip content={`Expand sidebar (${sidebarToggleShortcut})`} side="right">
             <button
               type="button"
               onClick={onToggleSidebar}
-              className="w-8.5 h-8.5 rounded-lg flex items-center justify-center hover:bg-bg-muted transition-colors cursor-pointer"
+              className="group/expand relative w-8.5 h-8.5 rounded-lg flex items-center justify-center text-text-muted hover:text-text hover:bg-bg-muted transition-colors cursor-pointer"
               aria-label="Expand sidebar"
             >
               <img
                 src="/alderpad-icon.png"
                 alt="AlderPad"
-                className="w-5.5 h-5.5 drop-shadow-xs"
+                className="w-5.5 h-5.5 drop-shadow-xs transition-opacity duration-150 group-hover/expand:opacity-0 group-focus-visible/expand:opacity-0"
               />
-            </button>
-          </Tooltip>
-
-          <Tooltip content={`Expand sidebar (${sidebarToggleShortcut})`} side="right">
-            <button
-              type="button"
-              onClick={onToggleSidebar}
-              className="w-8.5 h-8.5 rounded-lg flex items-center justify-center text-text-muted hover:text-text hover:bg-bg-muted transition-colors cursor-pointer"
-              aria-label="Expand sidebar"
-            >
-              <PanelLeftIcon className="w-4.25 h-4.25 stroke-[1.6]" />
+              <PanelLeftIcon className="w-4.25 h-4.25 stroke-[1.6] absolute opacity-0 transition-opacity duration-150 group-hover/expand:opacity-100 group-focus-visible/expand:opacity-100" />
             </button>
           </Tooltip>
 
@@ -616,7 +615,7 @@ export function Sidebar({
               type="button"
               onClick={onOpenSettings}
               aria-label={`Settings (${settingsShortcut})`}
-              className="relative w-8 h-8 rounded-md flex items-center justify-center text-text-muted hover:text-text hover:bg-bg-muted transition-colors cursor-pointer"
+              className="relative w-8 h-8 rounded-lg flex items-center justify-center text-text-muted hover:text-text hover:bg-bg-muted transition-colors cursor-pointer"
             >
               <SettingsIcon className="w-4.25 h-4.25 stroke-[1.5]" />
               {hasAvailableUpdate && isBannerDismissed && (
@@ -647,11 +646,11 @@ export function Sidebar({
     >
     <div className="relative w-full h-full bg-bg-secondary border-r border-border flex flex-col select-none">
       {/* Top window drag spacer */}
-      {!isWindows && <div className="h-9 shrink-0" data-tauri-drag-region />}
+      {isMac && <div className="h-9 shrink-0" data-tauri-drag-region />}
 
       {/* Brand header + collapse toggle */}
       <div
-        className={`flex items-center justify-between px-3 pb-2 shrink-0${isWindows ? " pt-2.5" : ""}`}
+        className={`flex items-center justify-between px-3 pb-2 shrink-0${!isMac ? " pt-2.5" : ""}`}
       >
         <div className="flex items-center gap-2 min-w-0">
           <img
@@ -807,9 +806,13 @@ export function Sidebar({
     {/* Drag overlay — floating label while dragging */}
     <DragOverlay>
       {dragLabel && (
-        <div className="flex items-center gap-1.5 px-3 py-1.5 bg-bg border border-border rounded-md shadow-lg text-sm text-text">
-          <NoteIcon className="w-3.5 h-3.5 stroke-[1.6] opacity-50 shrink-0" />
-          {dragLabel}
+        <div className="flex items-center gap-1.5 px-3 py-1.5 bg-bg border border-border rounded-lg shadow-lg text-sm text-text">
+          {dragType === "folder" ? (
+            <FolderIcon className="w-3.5 h-3.5 stroke-[1.6] text-text-muted shrink-0" />
+          ) : (
+            <NoteIcon className="w-3.5 h-3.5 stroke-[1.6] text-text-muted shrink-0" />
+          )}
+          <span className="max-w-60 truncate">{dragLabel}</span>
           {dragCount > 1 && (
             <span className="ml-1 px-1.5 py-0.5 bg-accent text-text-inverse text-xs rounded-full leading-none">
               +{dragCount - 1}

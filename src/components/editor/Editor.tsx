@@ -300,9 +300,11 @@ export function Editor({
     templateMode?.name ?? "",
   );
 
+  const templateModifiedRef = useRef<number>(Math.floor(Date.now() / 1000));
   useEffect(() => {
     setTemplateNameDraft(templateMode?.name ?? "");
-  }, [templateMode?.id, templateMode?.name]);
+    templateModifiedRef.current = Math.floor(Date.now() / 1000);
+  }, [templateMode?.id, templateMode?.name, templateMode?.content]);
 
   const currentNote = templateMode
     ? {
@@ -310,7 +312,7 @@ export function Editor({
         title: templateMode.name,
         content: templateMode.content,
         path: `templates/${templateMode.id}.md`,
-        modified: Math.floor(Date.now() / 1000),
+        modified: templateModifiedRef.current,
       }
     : previewMode
       ? previewMode.content !== null
@@ -1745,6 +1747,18 @@ export function Editor({
       trigger: "manual",
       placement: "bottom-start",
       offset: [0, 8],
+      popperOptions: {
+        modifiers: [
+          {
+            name: "flip",
+            options: { fallbackPlacements: ["top-start", "bottom-end", "top-end"] },
+          },
+          {
+            name: "preventOverflow",
+            options: { padding: 8 },
+          },
+        ],
+      },
       onClickOutside: (instance) => {
         instance.destroy();
         linkPopupRef.current = null;
@@ -2498,7 +2512,7 @@ export function Editor({
         <div className="flex-1 flex flex-col bg-bg">
           {!isWindows && (
             <div
-              className="h-10 shrink-0 flex items-end px-4 pb-1"
+              className="h-11 shrink-0 flex items-end px-4 pb-1"
               data-tauri-drag-region
             ></div>
           )}
@@ -2515,7 +2529,7 @@ export function Editor({
         <div className="flex-1 flex flex-col bg-bg">
           {!isWindows && (
             <div
-              className="h-10 shrink-0 flex items-end px-4 pb-1"
+              className="h-11 shrink-0 flex items-end px-4 pb-1"
               data-tauri-drag-region
             ></div>
           )}
@@ -2532,7 +2546,7 @@ export function Editor({
         {/* Drag region */}
         {!isWindows && (
           <div
-            className="h-10 shrink-0 flex items-end px-4 pb-1"
+            className="h-11 shrink-0 flex items-end px-4 pb-1"
             data-tauri-drag-region
           ></div>
         )}
@@ -2541,21 +2555,21 @@ export function Editor({
             <img
               src="/alderpad-icon.png"
               alt="AlderPad"
-              className="w-28 h-28 object-contain mx-auto mb-5 drop-shadow-md"
+              className="w-24 h-24 object-contain mx-auto mb-5 drop-shadow-sm"
             />
-            <h1 className="text-xl font-medium text-text tracking-[-0.015em] mb-1.5">
+            <h1 className="text-xl font-semibold text-text tracking-[-0.015em] mb-2">
               Ready to write
             </h1>
-            <p className="text-xs text-text-muted/85 flex items-center justify-center gap-2">
+            <p className="text-xs text-text-muted flex items-center justify-center gap-2">
               <span>
-                <kbd className="font-sans text-[11px] px-1.5 py-0.5 rounded bg-bg-muted text-text/80">
+                <kbd className="font-sans text-[11px] px-1.5 py-0.5 rounded bg-bg-muted border border-border text-text">
                   {getShortcutLabel("searchNotes")}
                 </kbd>{" "}
                 to search
               </span>
-              <span className="opacity-40">·</span>
+              <span className="opacity-50">·</span>
               <span>
-                <kbd className="font-sans text-[11px] px-1.5 py-0.5 rounded bg-bg-muted text-text/80">
+                <kbd className="font-sans text-[11px] px-1.5 py-0.5 rounded bg-bg-muted border border-border text-text">
                   {getShortcutLabel("openShortcuts")}
                 </kbd>{" "}
                 for shortcuts
@@ -2566,25 +2580,27 @@ export function Editor({
                 {createNote && (
                   <Button
                     onClick={createNote}
-                    variant="secondary"
+                    variant="primary"
                     size="md"
+                    className="gap-2"
                   >
-                    New Note{" "}
-                    <span className="text-text-muted ml-1">
+                    <span>New Note</span>
+                    <kbd className="font-sans text-[11px] opacity-80">
                       {getShortcutLabel("newNote")}
-                    </span>
+                    </kbd>
                   </Button>
                 )}
                 {openDailyNote && (
                   <Button
                     onClick={() => void openDailyNote()}
-                    variant="secondary"
+                    variant="outline"
                     size="md"
+                    className="gap-2"
                   >
-                    Today{" "}
-                    <span className="text-text-muted ml-1">
+                    <span>Today</span>
+                    <kbd className="font-sans text-[11px] text-text-muted">
                       {getShortcutLabel("todayNote")}
-                    </span>
+                    </kbd>
                   </Button>
                 )}
               </div>
@@ -2659,7 +2675,10 @@ export function Editor({
                       <button
                         type="button"
                         aria-label="Move note to folder"
-                        className="group/crumb inline-flex items-center gap-1 max-w-52 px-1.5 py-0.5 -ml-1.5 rounded-md text-xs text-text-muted/80 hover:text-text hover:bg-bg-muted transition-colors cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-accent/40 shrink-0"
+                        className={cn(
+                          "group/crumb inline-flex items-center gap-1 max-w-52 px-1.5 py-0.5 rounded-md text-xs text-text-muted hover:text-text hover:bg-bg-muted transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-accent/50 min-w-0 shrink",
+                          !(!isSpecialMode && notesCtx) && "-ml-1.5",
+                        )}
                       >
                         <FolderIcon className="w-3.5 h-3.5 stroke-[1.6] shrink-0 opacity-75 group-hover/crumb:opacity-100" />
                         <span className="truncate">
@@ -2740,46 +2759,49 @@ export function Editor({
               {cleanTitle(currentNote.title)}
             </span>
           </div>
-          <span
-            className="hidden sm:inline text-2xs text-text-muted/60 shrink-0 pl-1"
-            title={`Last edited ${formatDateTime(currentNote.modified)}`}
-          >
-            {wordCount} {wordCount === 1 ? "word" : "words"}
-          </span>
+          <Tooltip content={`Last edited ${formatDateTime(currentNote.modified)}`}>
+            <span className="hidden sm:inline text-2xs text-text-muted/85 shrink-0 pl-1 cursor-default tabular-nums">
+              {wordCount} {wordCount === 1 ? "word" : "words"}
+            </span>
+          </Tooltip>
         </div>
         <div
-          className={`titlebar-no-drag flex items-center gap-px shrink-0 transition-opacity duration-400 ${needsSidebarDelay ? "delay-200" : ""} ${focusMode ? "opacity-0 pointer-events-none" : "opacity-100"}`}
+          className={`titlebar-no-drag flex items-center gap-0.5 shrink-0 transition-opacity duration-400 ${needsSidebarDelay ? "delay-200" : ""} ${focusMode ? "opacity-0 pointer-events-none" : "opacity-100"}`}
         >
           {hasExternalChanges ? (
             <Tooltip
               content={`External changes detected (${getShortcutLabel("reloadNote")} to refresh)`}
             >
               <button
+                type="button"
                 onClick={reloadCurrentNote}
-                className="h-7 px-2 flex items-center gap-1 text-xs text-text-muted hover:bg-bg-emphasis rounded transition-colors font-medium"
+                className="h-7 px-2 flex items-center gap-1 text-xs text-callout-warning bg-callout-warning/10 hover:bg-callout-warning/18 border border-callout-warning/25 rounded-md transition-colors font-medium cursor-pointer"
               >
-                <RefreshCwIcon className="w-4 h-4 stroke-[1.6]" />
+                <RefreshCwIcon className="w-3.5 h-3.5 stroke-[1.7]" />
                 <span>Refresh</span>
               </button>
             </Tooltip>
           ) : isSaving ? (
-            <Tooltip content="Saving...">
-              <div className="h-7 px-2 flex items-center gap-1 text-2xs text-text-muted/70">
+            <Tooltip content="Saving…">
+              <div className="h-7 px-2 flex items-center gap-1 text-2xs text-text-muted/85">
                 <SpinnerIcon className="w-3.5 h-3.5 stroke-[1.6] animate-spin" />
                 <span className="hidden sm:inline">Saving</span>
               </div>
             </Tooltip>
           ) : (
             <Tooltip content={`Saved · ${formatDateTime(currentNote.modified)}`}>
-              <div className="h-7 px-2 flex items-center gap-1 text-2xs text-text-muted/60">
-                <CircleCheckIcon className="w-3.5 h-3.5 stroke-[1.6] text-accent/80" />
+              <div className="h-7 px-2 flex items-center gap-1 text-2xs text-text-muted/85 cursor-default">
+                <CircleCheckIcon className="w-3.5 h-3.5 stroke-[1.6] text-accent" />
                 <span className="hidden sm:inline">Saved</span>
               </div>
             </Tooltip>
           )}
+          <div className="w-px h-4 bg-border mx-1 shrink-0" />
           {!isSpecialMode && currentNote && pinNote && unpinNote && (
             <Tooltip content={isPinned ? "Unpin note" : "Pin note"}>
               <IconButton
+                aria-label={isPinned ? "Unpin note" : "Pin note"}
+                aria-pressed={isPinned}
                 onClick={async () => {
                   if (!currentNote) return;
                   try {
@@ -2805,7 +2827,7 @@ export function Editor({
               >
                 <PinIcon
                   className={cn(
-                    "w-5 h-5 stroke-[1.3]",
+                    "w-4.25 h-4.25 stroke-[1.6]",
                     isPinned && "fill-current text-accent",
                   )}
                 />
@@ -2814,16 +2836,33 @@ export function Editor({
           )}
           {currentNote && (
             <Tooltip content={`Find in note (${getShortcutLabel("findInNote")})`}>
-              <IconButton onClick={openEditorSearch}>
+              <IconButton
+                aria-label="Find in note"
+                onClick={openEditorSearch}
+              >
                 <SearchIcon className="w-4.25 h-4.25 stroke-[1.6]" />
               </IconButton>
             </Tooltip>
           )}
-          {currentNote && !sourceMode && (
-            <Tooltip content={tocOpen ? "Hide outline" : "Show outline"}>
+          {currentNote && (
+            <Tooltip
+              content={
+                sourceMode
+                  ? "Outline unavailable in source mode"
+                  : tocOpen
+                    ? "Hide outline"
+                    : "Show outline"
+              }
+            >
               <IconButton
+                aria-label={tocOpen ? "Hide outline" : "Show outline"}
+                aria-pressed={!sourceMode && tocOpen}
+                disabled={sourceMode}
                 onClick={toggleToc}
-                className={cn(tocOpen && "text-accent")}
+                className={cn(
+                  "hidden lg:flex",
+                  !sourceMode && tocOpen && "bg-bg-muted text-accent",
+                )}
               >
                 <ListIcon className="w-4.25 h-4.25 stroke-[1.6]" />
               </IconButton>
@@ -2837,11 +2876,18 @@ export function Editor({
                   : `View Markdown Source (${getShortcutLabel("toggleSourceMode")})`
               }
             >
-              <IconButton onClick={toggleSourceMode}>
+              <IconButton
+                aria-label={
+                  sourceMode ? "View formatted note" : "View Markdown source"
+                }
+                aria-pressed={sourceMode}
+                onClick={toggleSourceMode}
+                className={cn(sourceMode && "bg-bg-muted text-accent")}
+              >
                 {sourceMode ? (
-                  <MarkdownOffIcon className="w-4.75 h-4.75 stroke-[1.4]" />
+                  <MarkdownOffIcon className="w-4.25 h-4.25 stroke-[1.6]" />
                 ) : (
-                  <MarkdownIcon className="w-4.75 h-4.75 stroke-[1.4]" />
+                  <MarkdownIcon className="w-4.25 h-4.25 stroke-[1.6]" />
                 )}
               </IconButton>
             </Tooltip>
@@ -2851,7 +2897,7 @@ export function Editor({
               content={`Copy & Export (${getShortcutLabel("copyExport")})`}
             >
               <DropdownMenu.Trigger asChild>
-                <IconButton>
+                <IconButton aria-label="Copy and export">
                   <ShareIcon className="w-4.25 h-4.25 stroke-[1.6]" />
                 </IconButton>
               </DropdownMenu.Trigger>
@@ -2955,8 +3001,12 @@ export function Editor({
               onBlur={async () => {
                 const trimmed = templateNameDraft.trim();
                 if (trimmed && trimmed !== templateMode.name) {
-                  await flushPendingSave();
-                  await templateMode.rename(trimmed);
+                  try {
+                    await flushPendingSave();
+                    await templateMode.rename(trimmed);
+                  } catch {
+                    setTemplateNameDraft(templateMode.name);
+                  }
                 } else {
                   setTemplateNameDraft(templateMode.name);
                 }
@@ -2980,7 +3030,7 @@ export function Editor({
           </div>
           <Button
             size="sm"
-            variant="secondary"
+            variant="primary"
             onClick={async () => {
               await flushPendingSave();
               templateMode.onDone();
@@ -2999,7 +3049,7 @@ export function Editor({
             <EditorWidthHandles containerRef={scrollContainerRef} />
           )}
           {searchOpen && (
-            <div className="absolute top-2 right-3 z-30 animate-in fade-in slide-in-from-top-4 duration-200 pointer-events-auto">
+            <div className="absolute top-2 right-3 z-30 animate-in fade-in-0 slide-in-from-top-2 duration-150 pointer-events-auto">
               <SearchToolbar
                 inputRef={searchInputRef}
                 query={searchQuery}
@@ -3087,7 +3137,7 @@ export function Editor({
                       }
                     }
                   }}
-                  wrap="off"
+                  wrap="soft"
                   dir={textDirection}
                   className="w-full h-full bg-transparent text-text focus:outline-none resize-none px-6 pt-8 pb-24 mx-auto block"
                   style={{

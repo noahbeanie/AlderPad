@@ -11,8 +11,8 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
       <div className="relative">
         <select
           className={cn(
-            "flex h-9 w-full items-center justify-between rounded-md border border-border bg-bg px-3 py-2 text-sm text-text",
-            "focus:outline focus:outline-accent",
+            "flex h-8 w-full items-center justify-between rounded-lg border border-border bg-bg px-2.5 py-0 text-sm text-text cursor-pointer transition-colors",
+            "hover:border-text-muted/40 focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/25",
             "disabled:cursor-not-allowed disabled:opacity-50",
             "[&>option]:bg-bg [&>option]:text-text",
             "appearance-none pr-8",

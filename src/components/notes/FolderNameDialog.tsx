@@ -53,12 +53,17 @@ export function FolderNameDialog({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open) {
-      setName(defaultValue);
-      setIsSubmitting(false);
-      // Auto-focus with delay to ensure dialog is rendered
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
+    if (!open) return;
+    setName(defaultValue);
+    setIsSubmitting(false);
+    // Auto-focus with delay to ensure dialog is rendered
+    const timer = window.setTimeout(() => {
+      inputRef.current?.focus();
+      if (defaultValue) {
+        inputRef.current?.select();
+      }
+    }, 50);
+    return () => window.clearTimeout(timer);
   }, [open, defaultValue]);
 
   const validationError = validateFolderName(name);
@@ -106,7 +111,7 @@ export function FolderNameDialog({
             aria-invalid={Boolean(validationError)}
           />
           {validationError && (
-            <p className="text-xs text-red-500 mt-1.5">{validationError}</p>
+            <p className="text-xs text-danger mt-1.5">{validationError}</p>
           )}
         </div>
         <AlertDialogFooter>

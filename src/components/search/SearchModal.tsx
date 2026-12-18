@@ -110,6 +110,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
     useNotes();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[] | null>(null);
+  const [searchError, setSearchError] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -124,6 +125,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
     if (open) {
       setQuery("");
       setResults(null);
+      setSearchError(false);
       setIsSearching(false);
       setSelectedIndex(0);
       requestAnimationFrame(() => {
@@ -132,6 +134,21 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
     }
   }, [open]);
 
+  // Close on Escape from anywhere inside the modal (even when focus leaves the input)
+  useEffect(() => {
+    if (!open) return;
+    const handleWindowKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleWindowKeyDown, true);
+    return () =>
+      window.removeEventListener("keydown", handleWindowKeyDown, true);
+  }, [open, onClose]);
+
   // Run fast debounced search against Rust in-memory index
   useEffect(() => {
     if (!open) return;
@@ -139,22 +156,26 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
 
     if (!trimmedQuery) {
       setResults(null);
+      setSearchError(false);
       setIsSearching(false);
       return;
     }
 
     setIsSearching(true);
+    setSearchError(false);
     const timer = window.setTimeout(async () => {
       try {
         const hits = await notesService.searchNotes(trimmedQuery);
         if (requestIdRef.current === reqId) {
           setResults(hits);
+          setSearchError(false);
           setIsSearching(false);
         }
       } catch (err) {
         console.error("Search failed:", err);
         if (requestIdRef.current === reqId) {
           setResults([]);
+          setSearchError(true);
           setIsSearching(false);
         }
       }
@@ -340,7 +361,9 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                   ? "Recent notes"
                   : isSearching
                     ? "Searching…"
-                    : `${items.length} ${items.length === 1 ? "result" : "results"}`}
+                    : searchError
+                      ? "Search error"
+                      : `${items.length} ${items.length === 1 ? "result" : "results"}`}
               </span>
             </div>
 
@@ -407,6 +430,15 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                   </div>
                 );
               })
+            ) : trimmedQuery && !isSearching && searchError ? (
+              <div className="py-10 px-4 text-center">
+                <p className="text-sm text-danger mb-1">
+                  Search couldn&apos;t complete
+                </p>
+                <p className="text-xs text-text-muted">
+                  Try simplifying your query or reopening your notes folder.
+                </p>
+              </div>
             ) : trimmedQuery && !isSearching ? (
               <div className="py-10 px-4 text-center">
                 <p className="text-sm text-text-muted mb-3">

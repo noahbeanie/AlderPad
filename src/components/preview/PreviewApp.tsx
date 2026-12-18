@@ -3,8 +3,10 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { toast } from "sonner";
 import { Editor, type PreviewModeData } from "../editor/Editor";
+import { Button } from "../ui";
 import { useShortcuts } from "../../context/ThemeContext";
 import { matchesShortcut } from "../../lib/shortcuts";
+import { cleanTitle, getErrorMessage } from "../../lib/utils";
 import * as filesService from "../../services/files";
 
 interface PreviewAppProps {
@@ -14,6 +16,7 @@ interface PreviewAppProps {
 export function PreviewApp({ filePath }: PreviewAppProps) {
   const { getShortcut } = useShortcuts();
   const [content, setContent] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [modified, setModified] = useState(0);
   const [hasExternalChanges, setHasExternalChanges] = useState(false);
@@ -24,8 +27,8 @@ export function PreviewApp({ filePath }: PreviewAppProps) {
   const contentLoadedRef = useRef(false);
   contentLoadedRef.current = content !== null;
 
-  // Load file on mount
-  useEffect(() => {
+  const loadFile = useCallback(() => {
+    setLoadError(null);
     filesService
       .readFileDirect(filePath)
       .then((result) => {
@@ -36,9 +39,22 @@ export function PreviewApp({ filePath }: PreviewAppProps) {
       })
       .catch((error) => {
         console.error("Failed to load file:", error);
-        toast.error(`Failed to load file: ${error}`);
+        const msg = getErrorMessage(error, "Could not open this file");
+        setLoadError(msg);
+        toast.error(`Failed to load file: ${msg}`);
       });
   }, [filePath]);
+
+  // Load file on mount
+  useEffect(() => {
+    loadFile();
+  }, [loadFile]);
+
+  // Keep native window title synced with the loaded file
+  useEffect(() => {
+    const label = title ? `${cleanTitle(title)} — AlderPad` : "AlderPad";
+    getCurrentWindow().setTitle(label).catch(() => {});
+  }, [title]);
 
   // Listen for window focus to detect external changes (compares live disk modified timestamp)
   useEffect(() => {
@@ -191,6 +207,32 @@ export function PreviewApp({ filePath }: PreviewAppProps) {
     save,
     reload,
   };
+
+  if (loadError && content === null) {
+    return (
+      <div className="h-full min-h-0 flex flex-col items-center justify-center bg-bg text-text p-6 text-center gap-3">
+        <h1 className="text-base font-semibold text-text">
+          Couldn&apos;t open file
+        </h1>
+        <p className="text-xs font-mono text-text-muted max-w-md break-all">
+          {filePath}
+        </p>
+        <p className="text-sm text-danger max-w-md">{loadError}</p>
+        <div className="flex items-center gap-2 mt-2">
+          <Button variant="primary" size="sm" onClick={loadFile}>
+            Retry
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void getCurrentWindow().close()}
+          >
+            Close
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-full min-h-0 flex flex-col bg-bg text-text">

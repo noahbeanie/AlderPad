@@ -43,19 +43,20 @@ export function ToolbarButton({
   className = "",
   children,
   title,
+  type = "button",
   ...props
 }: ToolbarButtonProps) {
   const button = (
     <button
+      type={type}
       className={cn(
         "h-7 w-7 flex items-center justify-center text-sm rounded transition-colors shrink-0",
-        "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1",
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-1 focus-visible:ring-offset-bg",
         isActive
           ? "bg-bg-muted text-text"
           : "hover:bg-bg-muted text-text-muted",
         className
       )}
-      tabIndex={-1}
       aria-label={title}
       {...props}
     >
@@ -98,21 +99,21 @@ const iconButtonVariants = {
 
 export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
   (
-    { className, children, title, size = "sm", variant = "ghost", ...props },
+    { className, children, title, size = "sm", variant = "ghost", type = "button", ...props },
     ref
   ) => {
     const button = (
       <button
         ref={ref}
+        type={type}
         className={cn(
-          "flex items-center justify-center rounded-md transition-colors",
-          "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1",
+          "flex items-center justify-center rounded-lg transition-colors",
+          "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-1 focus-visible:ring-offset-bg",
           "disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
           iconButtonSizes[size],
           iconButtonVariants[variant],
           className
         )}
-        tabIndex={-1}
         aria-label={title}
         {...props}
       >
@@ -160,7 +161,8 @@ export function ListItem({
     <div
       onClick={onClick}
       onContextMenu={onContextMenu}
-      role="button"
+      role="option"
+      aria-selected={isSelected}
       tabIndex={-1}
       className={cn(
         "w-full text-left px-2.5 py-2.25 transition-colors cursor-pointer select-none rounded-md",
@@ -216,6 +218,7 @@ interface CommandItemProps {
   variant?: "note" | "command";
   isSelected?: boolean;
   onClick?: () => void;
+  onMouseEnter?: () => void;
 }
 
 export function CommandItem({
@@ -228,15 +231,18 @@ export function CommandItem({
   variant = "command",
   isSelected = false,
   onClick,
+  onMouseEnter,
 }: CommandItemProps) {
   return (
     <div
       onClick={onClick}
-      role="button"
+      onMouseEnter={onMouseEnter}
+      role="option"
+      aria-selected={isSelected}
       tabIndex={-1}
       className={cn(
         "w-full text-left px-3 py-2 rounded-lg flex items-center justify-between gap-2 transition-colors cursor-pointer",
-        isSelected ? "bg-bg-muted text-text" : "text-text hover:bg-bg-muted"
+        isSelected ? "bg-bg-muted text-text" : "text-text hover:bg-bg-muted/60"
       )}
     >
       <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -275,7 +281,9 @@ export function CommandItem({
         <kbd
           className={cn(
             "text-xs px-2 py-0.5 rounded-md ml-2 shrink-0",
-            isSelected ? "bg-bg-muted text-text" : "bg-bg-muted text-text-muted"
+            isSelected
+              ? "bg-bg border border-border text-text shadow-2xs"
+              : "bg-bg-muted text-text-muted"
           )}
         >
           {shortcut}

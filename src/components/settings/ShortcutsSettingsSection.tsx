@@ -10,7 +10,7 @@ import {
   type ShortcutActionId,
 } from "../../lib/shortcuts";
 import { useShortcuts } from "../../context/ThemeContext";
-import { Button } from "../ui";
+import { Button, Input } from "../ui";
 import { RefreshCwIcon, SearchIcon, XIcon } from "../icons";
 import { isMac } from "../../lib/platform";
 import { cn } from "../../lib/utils";
@@ -18,6 +18,7 @@ import {
   SettingsHeader,
   SettingsSection,
   SettingsCard,
+  SettingsBadge,
 } from "./SettingsPrimitives";
 
 function KeyboardKey({
@@ -30,10 +31,10 @@ function KeyboardKey({
   return (
     <kbd
       className={cn(
-        "text-xs px-1.75 py-0.5 rounded-md min-w-6.5 inline-flex items-center justify-center font-sans border shadow-[0_1px_0_var(--border)]",
+        "text-xs px-1.75 py-0.5 rounded-md min-w-6.5 inline-flex items-center justify-center font-sans border shadow-[0_1px_0_var(--color-border)]",
         accent
           ? "bg-accent/12 text-accent border-accent/30 font-medium"
-          : "bg-bg text-text border-border/80",
+          : "bg-bg text-text border-border",
       )}
     >
       {keyLabel}
@@ -58,7 +59,13 @@ export function ShortcutsSettingsSection() {
     [customShortcuts],
   );
 
-  const customizedCount = Object.keys(customShortcuts).length;
+  const customizedCount = (
+    Object.keys(customShortcuts) as ShortcutActionId[]
+  ).filter(
+    (id) =>
+      Boolean(customShortcuts[id]) &&
+      customShortcuts[id] !== DEFAULT_SHORTCUTS[id],
+  ).length;
   const query = filter.trim().toLowerCase();
 
   useEffect(() => {
@@ -158,7 +165,7 @@ export function ShortcutsSettingsSection() {
     <div className="space-y-6">
       <SettingsHeader
         title="Shortcuts"
-        description="Click any shortcut to rebind it. Press Esc to cancel."
+        description="Click a customizable shortcut to rebind it. Press Esc to cancel."
         action={
           customizedCount > 0 ? (
             <Button
@@ -181,19 +188,30 @@ export function ShortcutsSettingsSection() {
       {/* Quick filter */}
       <div className="relative">
         <SearchIcon className="w-4 h-4 stroke-[1.7] text-text-muted pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
-        <input
+        <Input
           type="text"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              if (filter) {
+                setFilter("");
+              } else {
+                e.currentTarget.blur();
+              }
+            }
+          }}
           placeholder="Filter shortcuts…"
-          className="w-full h-9 rounded-lg border border-border/85 bg-bg-secondary/40 pl-9 pr-8 text-sm text-text placeholder:text-text-muted/70 focus:outline-none focus:border-accent focus:bg-bg transition-colors"
+          aria-label="Filter shortcuts"
+          className="h-9 bg-surface focus:bg-bg pl-9 pr-8"
         />
         {filter && (
           <button
             type="button"
             onClick={() => setFilter("")}
             aria-label="Clear filter"
-            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-text-muted hover:text-text hover:bg-bg-muted cursor-pointer"
+            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-text-muted hover:text-text hover:bg-bg-muted cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
             <XIcon className="w-3.5 h-3.5 stroke-[1.8]" />
           </button>
@@ -201,8 +219,8 @@ export function ShortcutsSettingsSection() {
       </div>
 
       {visibleCategories.length === 0 ? (
-        <div className="rounded-xl border border-border/80 bg-bg-secondary/35 px-4 py-8 text-center text-sm text-text-muted">
-          No shortcuts matching "{filter.trim()}"
+        <div className="rounded-xl border border-border bg-surface px-4 py-8 text-center text-sm text-text-muted">
+          No shortcuts matching &ldquo;{filter.trim()}&rdquo;
         </div>
       ) : (
         <div className="space-y-6">
@@ -220,16 +238,17 @@ export function ShortcutsSettingsSection() {
                   return (
                     <div
                       key={`${item.description}-${actionId ?? item.keys.join("+")}`}
-                      className="flex items-center justify-between gap-4 px-4 py-2.75"
+                      className={cn(
+                        "flex items-center justify-between gap-4 px-4 py-2.5 transition-colors first:rounded-t-xl last:rounded-b-xl",
+                        actionId && "hover:bg-bg-muted/40",
+                      )}
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-sm text-text truncate">
                           {item.description}
                         </span>
                         {isCustomized && (
-                          <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.25 rounded-full bg-accent/12 text-accent font-medium shrink-0">
-                            Custom
-                          </span>
+                          <SettingsBadge tone="accent">Custom</SettingsBadge>
                         )}
                       </div>
 
@@ -245,7 +264,7 @@ export function ShortcutsSettingsSection() {
                                 );
                               }}
                               title={`Reset to ${formatShortcutLabel(DEFAULT_SHORTCUTS[actionId])}`}
-                              className="text-xs text-text-muted hover:text-text px-1.5 py-0.5 rounded hover:bg-bg-muted transition-colors cursor-pointer"
+                              className="text-xs text-text-muted hover:text-text px-1.5 py-0.5 rounded hover:bg-bg-muted transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                             >
                               Reset
                             </button>
@@ -264,7 +283,8 @@ export function ShortcutsSettingsSection() {
                                 : "Click to change shortcut"
                             }
                             className={cn(
-                              "flex items-center gap-1 px-2 py-1 -mr-1.5 rounded-lg border transition-colors cursor-pointer",
+                              "flex items-center gap-1 px-2 py-1 -mr-2 rounded-lg border transition-colors cursor-pointer",
+                              "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
                               isRecording
                                 ? "border-accent bg-accent/10 text-accent"
                                 : "border-transparent hover:border-border hover:bg-bg",
@@ -286,13 +306,21 @@ export function ShortcutsSettingsSection() {
                           </button>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-1 shrink-0 opacity-75">
-                          {item.keys.map((key, kIdx) => (
-                            <KeyboardKey
-                              key={`${key}-${kIdx}`}
-                              keyLabel={key}
-                            />
-                          ))}
+                        <div
+                          className="flex items-center gap-2 shrink-0"
+                          title="Built-in shortcut (not customizable)"
+                        >
+                          <span className="text-[11px] text-text-muted/75">
+                            Built-in
+                          </span>
+                          <div className="flex items-center gap-1 opacity-75">
+                            {item.keys.map((key, kIdx) => (
+                              <KeyboardKey
+                                key={`${key}-${kIdx}`}
+                                keyLabel={key}
+                              />
+                            ))}
+                          </div>
                         </div>
                       )}
                     </div>

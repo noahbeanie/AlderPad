@@ -151,18 +151,26 @@ function ResizableImageView({
       />
 
       {/* Subtle right-edge resize handle */}
-      <div
-        contentEditable={false}
-        onMouseDown={handleResizeMouseDown}
-        title="Drag to resize image"
-        className="opacity-0 group-hover:opacity-100 transition-opacity absolute top-1/2 -translate-y-1/2 right-1.5 w-1.5 h-10 rounded-full bg-text/60 hover:bg-accent cursor-ew-resize shadow-sm"
-      />
+      {editor.isEditable && (
+        <div
+          contentEditable={false}
+          onMouseDown={handleResizeMouseDown}
+          title="Drag to resize image"
+          className={`alderpad-block-remove transition-opacity absolute top-1/2 -translate-y-1/2 right-1.5 w-1.5 h-10 rounded-full bg-text/60 hover:bg-accent cursor-ew-resize shadow-sm ${
+            resizingWidth !== null ? "opacity-100 bg-accent" : "opacity-0 group-hover:opacity-100"
+          }`}
+        />
+      )}
 
       {/* Top-right hover actions (reset width + remove) */}
       {(appliedWidth || editor.isEditable) && (
         <div
           contentEditable={false}
-          className="alderpad-block-remove opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity absolute top-2 right-2 flex items-center gap-1"
+          className={`alderpad-block-remove transition-opacity absolute top-2 right-2 flex items-center gap-1 ${
+            resizingWidth !== null
+              ? "opacity-100"
+              : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+          }`}
         >
           {appliedWidth && (
             <button

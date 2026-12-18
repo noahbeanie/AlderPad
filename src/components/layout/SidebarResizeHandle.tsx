@@ -164,6 +164,7 @@ export function SidebarResizeHandle() {
       aria-valuenow={sidebarWidthPx ?? SIDEBAR_DEFAULT_PX}
       aria-valuemin={SIDEBAR_MIN_PX}
       aria-valuemax={SIDEBAR_MAX_PX}
+      title="Drag to resize · Double-click to reset"
       tabIndex={0}
       className={cn(
         "absolute top-0 right-0 h-full w-1.5 cursor-col-resize pointer-events-auto group outline-none",
@@ -185,7 +186,7 @@ export function SidebarResizeHandle() {
         )}
       />
       {isDragging && (
-        <div className="absolute top-3 right-2 z-50">
+        <div className="absolute top-12 right-2 z-50">
           <div className="bg-text text-text-inverse text-xs font-medium px-2.5 py-1 rounded-md shadow-lg whitespace-nowrap">
             {Math.round(currentWidth)}px
           </div>

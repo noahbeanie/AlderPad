@@ -4,7 +4,9 @@ import { toast } from "sonner";
 import { useNotes } from "../../context/NotesContext";
 import { useTheme } from "../../context/ThemeContext";
 import { Button } from "../ui";
-import { isWindows } from "../../lib/platform";
+import { SpinnerIcon } from "../icons";
+import { isMac } from "../../lib/platform";
+import { getErrorMessage } from "../../lib/utils";
 
 export function FolderPicker() {
   const { setNotesFolder } = useNotes();
@@ -19,9 +21,7 @@ export function FolderPicker() {
       await reloadSettings();
     } catch (err) {
       console.error("Failed to select folder:", err);
-      toast.error(
-        err instanceof Error ? err.message : "Could not open that folder",
-      );
+      toast.error(getErrorMessage(err, "Could not open that folder"));
     } finally {
       setIsConnecting(false);
     }
@@ -45,7 +45,7 @@ export function FolderPicker() {
   return (
     <div className="h-full flex flex-col bg-bg-secondary">
       {/* Draggable title bar area */}
-      {!isWindows && <div className="h-10 shrink-0" data-tauri-drag-region />}
+      {isMac && <div className="h-10 shrink-0" data-tauri-drag-region />}
 
       <div className="flex-1 flex items-center justify-center">
         <div className="text-center p-8 max-w-lg w-full select-none">
@@ -73,10 +73,15 @@ export function FolderPicker() {
             style={{ animationDelay: "200ms" }}
           >
             <Button
+              variant="primary"
               onClick={handleSelectFolder}
               size="xl"
               disabled={isConnecting}
+              className="gap-2"
             >
+              {isConnecting && (
+                <SpinnerIcon className="w-4 h-4 stroke-[1.8] animate-spin" />
+              )}
               {isConnecting ? "Opening folder…" : "Select Folder"}
             </Button>
           </div>

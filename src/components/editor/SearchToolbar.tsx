@@ -9,7 +9,7 @@ import {
   ReplaceIcon,
   ReplaceAllIcon,
 } from "../icons";
-import { shift } from "../../lib/platform";
+import { mod, shift, shortcut } from "../../lib/platform";
 
 interface SearchToolbarProps {
   query: string;
@@ -89,7 +89,7 @@ export function SearchToolbar({
   };
 
   return (
-    <div className="flex flex-col gap-1.5 bg-bg border border-border rounded-lg shadow-lg p-1.5 w-85 text-text search-toolbar-container">
+    <div className="flex flex-col gap-1.5 bg-bg border border-border rounded-xl shadow-lg p-1.5 w-85 max-w-[calc(100vw-1.5rem)] text-text search-toolbar-container">
       {/* First Row: Find */}
       <div className="flex items-center gap-1.5">
         <IconButton
@@ -109,14 +109,16 @@ export function SearchToolbar({
           type="text"
           value={query}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="Find in note..."
+          placeholder="Find in note…"
           className="flex-1 h-8 text-sm"
           onKeyDown={handleKeyDown}
         />
 
-        <span className="text-xs text-text-muted whitespace-nowrap px-1 min-w-10 text-right">
-          {totalMatches > 0 ? `${currentMatch}/${totalMatches}` : "0/0"}
-        </span>
+        {query.length > 0 && (
+          <span className="text-xs text-text-muted whitespace-nowrap px-1 min-w-10 text-right tabular-nums">
+            {totalMatches > 0 ? `${currentMatch}/${totalMatches}` : "0/0"}
+          </span>
+        )}
 
         <div className="flex items-center gap-px shrink-0">
           <IconButton
@@ -143,12 +145,12 @@ export function SearchToolbar({
 
       {/* Second Row: Replace */}
       {isReplaceOpen && (
-        <div className="flex items-center gap-1.5 pl-8.5 animate-in slide-in-from-top-1 duration-150">
+        <div className="flex items-center gap-1.5 pl-8.5 animate-in fade-in-0 slide-in-from-top-1 duration-150">
           <Input
             type="text"
             value={replaceQuery}
             onChange={(e) => onReplaceChange(e.target.value)}
-            placeholder="Replace with..."
+            placeholder="Replace with…"
             className="flex-1 h-8 text-sm"
             onKeyDown={handleReplaceKeyDown}
           />
@@ -165,7 +167,7 @@ export function SearchToolbar({
             <IconButton
               onClick={onReplaceAll}
               disabled={totalMatches === 0}
-              title="Replace All (Ctrl/Cmd+Enter)"
+              title={`Replace All (${shortcut(mod, "↵")})`}
             >
               <ReplaceAllIcon className="w-4.5 h-4.5 stroke-[1.5]" />
             </IconButton>

@@ -6,6 +6,19 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 /**
+ * Extract a readable message from an Error, a Tauri invoke string rejection, or fallback.
+ */
+export function getErrorMessage(err: unknown, fallback: string): string {
+  if (typeof err === "string" && err.trim().length > 0) {
+    return err.trim();
+  }
+  if (err instanceof Error && err.message.trim().length > 0) {
+    return err.message.trim();
+  }
+  return fallback;
+}
+
+/**
  * Clean title - remove markdown syntax and invisible characters
  */
 export function cleanTitle(title: string | undefined): string {

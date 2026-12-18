@@ -10,8 +10,10 @@ import {
   LinkIcon,
   LinkOffIcon,
   CopyIcon,
+  CheckIcon,
+  ChevronDownIcon,
 } from "../icons";
-import { cn } from "../../lib/utils";
+import { cn, getErrorMessage } from "../../lib/utils";
 
 interface BubbleMenuBarProps {
   editor: TiptapEditor | null;
@@ -226,6 +228,15 @@ export function BubbleMenuBar({ editor, onAddLink }: BubbleMenuBarProps) {
   // Compact Link Popover when cursor is on an existing link
   if (linkPopover) {
     const handleOpenLink = () => {
+      if (linkPopover.href.startsWith("assets/")) {
+        invoke("open_asset_file", { relativePath: linkPopover.href }).catch(
+          (err) => {
+            console.error("Failed to open attached file:", err);
+            toast.error(getErrorMessage(err, "Failed to open attached file"));
+          },
+        );
+        return;
+      }
       const safeUrl = normalizeOpenableUrl(linkPopover.href);
       if (!safeUrl) {
         toast.error("Cannot open links with this URL scheme");
@@ -233,7 +244,7 @@ export function BubbleMenuBar({ editor, onAddLink }: BubbleMenuBarProps) {
       }
       invoke("open_url_safe", { url: safeUrl }).catch((err) => {
         console.error("Failed to open link:", err);
-        toast.error("Failed to open link");
+        toast.error(getErrorMessage(err, "Failed to open link"));
       });
     };
 
@@ -356,12 +367,12 @@ export function BubbleMenuBar({ editor, onAddLink }: BubbleMenuBarProps) {
           aria-expanded={blockPickerOpen}
         >
           <span>{currentBlockLabel}</span>
-          <span className="text-text-muted text-[10px]">▾</span>
+          <ChevronDownIcon className="w-3 h-3 stroke-[1.8] text-text-muted" />
         </button>
         {blockPickerOpen && (
           <div
             className={cn(
-              "absolute left-0 w-38 bg-bg border border-border rounded-md shadow-lg py-1 z-50",
+              "absolute left-0 w-40 bg-bg border border-border rounded-lg shadow-lg py-1 z-50",
               pos.openUpward ? "bottom-full mb-1.5" : "top-full mt-1.5",
             )}
           >
@@ -474,13 +485,16 @@ export function BubbleMenuBar({ editor, onAddLink }: BubbleMenuBarProps) {
                   setBlockPickerOpen(false);
                 }}
                 className={cn(
-                  "w-full text-left px-2.5 py-1 text-xs cursor-pointer transition-colors",
+                  "w-full text-left px-2.5 py-1.5 text-xs cursor-pointer transition-colors flex items-center justify-between gap-2",
                   opt.active
                     ? "bg-bg-muted font-semibold text-text"
                     : "text-text-muted hover:bg-bg-muted hover:text-text",
                 )}
               >
-                {opt.label}
+                <span>{opt.label}</span>
+                {opt.active && (
+                  <CheckIcon className="w-3 h-3 stroke-[2.2] text-accent shrink-0" />
+                )}
               </button>
             ))}
           </div>

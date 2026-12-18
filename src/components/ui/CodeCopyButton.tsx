@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { toast } from "sonner";
 import { CheckIcon, CopyIcon } from "../icons";
 import { cn } from "../../lib/utils";
 
@@ -46,6 +47,7 @@ export function CodeCopyButton({
       }, 1500);
     } catch (error) {
       console.error("Failed to copy code block:", error);
+      toast.error("Could not copy to clipboard");
     }
   }, [text]);
 
@@ -54,9 +56,11 @@ export function CodeCopyButton({
       onClick={handleCopy}
       className={cn(
         "inline-flex items-center gap-1 text-xs h-6 px-1.5 rounded transition-colors",
-        "text-text-muted hover:text-text hover:bg-bg-emphasis cursor-pointer",
+        "hover:bg-bg-emphasis cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
         "disabled:opacity-50 disabled:cursor-default",
+        copied ? "text-accent" : "text-text-muted hover:text-text",
         className,
+        copied && "text-accent hover:text-accent",
       )}
       type="button"
       title={copied ? copiedA11yLabel : copyA11yLabel}

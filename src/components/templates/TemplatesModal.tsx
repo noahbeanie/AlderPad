@@ -9,6 +9,7 @@ import {
   type NoteTemplate,
 } from "../../lib/templates";
 import { Button } from "../ui";
+import { getErrorMessage } from "../../lib/utils";
 import {
   XIcon,
   PlusIcon,
@@ -40,24 +41,38 @@ export function TemplatesModal({
   const [renameValue, setRenameValue] = useState("");
   const newInputRef = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const list = await loadAllTemplates();
       setTemplates(list);
+    } catch (err) {
+      console.error("Failed to load templates:", err);
+      setTemplates([]);
+      toast.error(getErrorMessage(err, "Failed to load templates"));
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (open) {
-      setCreating(false);
-      setNewName("");
-      setRenamingId(null);
-      void refresh();
-    }
+    if (!open) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    setCreating(false);
+    setNewName("");
+    setRenamingId(null);
+    void refresh();
+    requestAnimationFrame(() => dialogRef.current?.focus());
+    return () => {
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
+    };
   }, [open, refresh]);
 
   useEffect(() => {
@@ -181,7 +196,11 @@ export function TemplatesModal({
         aria-modal="true"
         aria-labelledby="templates-modal-title"
       >
-        <div className="w-full max-w-xl max-h-[72vh] bg-bg rounded-xl shadow-2xl border border-border overflow-hidden flex flex-col animate-slide-down pointer-events-auto">
+        <div
+          ref={dialogRef}
+          tabIndex={-1}
+          className="w-full max-w-xl max-h-[72vh] bg-bg rounded-xl shadow-2xl border border-border overflow-hidden flex flex-col animate-slide-down pointer-events-auto outline-none"
+        >
           {/* Header */}
           <div className="flex items-center justify-between pl-5 pr-3 py-3 border-b border-border shrink-0">
             <h2
@@ -298,6 +317,7 @@ export function TemplatesModal({
                         <button
                           type="submit"
                           aria-label="Save name"
+                          onMouseDown={(e) => e.preventDefault()}
                           className="p-1 rounded text-accent hover:bg-bg-emphasis cursor-pointer"
                         >
                           <CheckIcon className="w-3.5 h-3.5 stroke-[2]" />

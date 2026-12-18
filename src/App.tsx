@@ -140,6 +140,9 @@ function AppContent() {
     SettingsTab | undefined
   >(undefined);
   const [sidebarVisible, setSidebarVisible] = useState(true);
+  const sidebarBeforeFocusRef = useRef(true);
+  const sidebarVisibleRef = useRef(sidebarVisible);
+  sidebarVisibleRef.current = sidebarVisible;
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const editorRef = useRef<TiptapEditor | null>(null);
@@ -180,9 +183,10 @@ function AppContent() {
     setFocusMode((prev) => {
       // Don't enter focus mode without a selected note
       if (!prev && !selectedNoteId) return prev;
-      if (prev) {
-        // Exiting focus mode — always restore sidebar
-        setSidebarVisible(true);
+      if (!prev) {
+        sidebarBeforeFocusRef.current = sidebarVisibleRef.current;
+      } else {
+        setSidebarVisible(sidebarBeforeFocusRef.current);
       }
       return !prev;
     });
@@ -523,7 +527,14 @@ function AppContent() {
 
   const handleClosePalette = useCallback(() => {
     setPaletteOpen(false);
-    editorRef.current?.commands.focus();
+    requestAnimationFrame(() => {
+      if (
+        currentNoteRef.current &&
+        !document.querySelector('[role="dialog"]')
+      ) {
+        editorRef.current?.commands.focus();
+      }
+    });
   }, []);
 
   if (isLoading) {
@@ -531,7 +542,7 @@ function AppContent() {
       <div className="h-full min-h-0 flex items-center justify-center bg-bg-secondary">
         <div className="text-text-muted/70 text-sm flex items-center gap-1.5 font-medium">
           <SpinnerIcon className="w-4.5 h-4.5 stroke-[1.5] animate-spin" />
-          Initializing AlderPad...
+          Initializing AlderPad…
         </div>
       </div>
     );

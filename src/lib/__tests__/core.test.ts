@@ -24,6 +24,7 @@ import {
   computeCheckedMoveTargetIndex,
   computeTaskReorderTransaction,
 } from "../../components/editor/SortableTaskItem";
+import { parseChangelog } from "../changelog";
 
 describe("cleanTitle", () => {
   it("strips markdown syntax and invisible whitespace", () => {
@@ -220,5 +221,39 @@ describe("sortable task list logic", () => {
     // Dropping in place (sourceIndex or sourceIndex + 1) -> no-op
     expect(computeTaskReorderTransaction([10, 20, 30], 40, 1, 10, 1)).toBeNull();
     expect(computeTaskReorderTransaction([10, 20, 30], 40, 1, 10, 2)).toBeNull();
+  });
+});
+
+describe("parseChangelog", () => {
+  it("parses version headings, dates, and bodies while skipping Unreleased", () => {
+    const sample = [
+      "# Changelog",
+      "",
+      "Intro text.",
+      "",
+      "## [Unreleased]",
+      "",
+      "- Draft item",
+      "",
+      "## [0.1.7] - 2026-12-17",
+      "",
+      "- Added patch notes modal.",
+      "",
+      "## v0.1.6",
+      "- Added remove buttons.",
+    ].join("\n");
+
+    expect(parseChangelog(sample)).toEqual([
+      {
+        version: "0.1.7",
+        date: "2026-12-17",
+        body: "- Added patch notes modal.",
+      },
+      {
+        version: "0.1.6",
+        date: undefined,
+        body: "- Added remove buttons.",
+      },
+    ]);
   });
 });

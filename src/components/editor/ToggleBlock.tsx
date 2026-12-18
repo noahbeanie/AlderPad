@@ -130,7 +130,8 @@ function ToggleBlockView({
         <button
           type="button"
           onClick={toggleOpen}
-          className="p-0.5 rounded hover:bg-bg-emphasis text-text-muted hover:text-text transition-colors cursor-pointer shrink-0"
+          aria-expanded={isOpen}
+          className="p-0.5 rounded hover:bg-bg-emphasis text-text-muted hover:text-text transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
           aria-label={isOpen ? "Collapse toggle" : "Expand toggle"}
         >
           <ChevronRightIcon
@@ -140,11 +141,12 @@ function ToggleBlockView({
         <input
           type="text"
           value={draftSummary}
+          disabled={!editor.isEditable}
           onChange={(e) => handleSummaryChange(e.target.value)}
           onBlur={() => commitSummary()}
           onKeyDown={handleSummaryKeyDown}
           placeholder="Toggle heading..."
-          className="flex-1 min-w-0 bg-transparent text-text font-medium outline-none placeholder:text-text-muted/60 text-[inherit]"
+          className="flex-1 min-w-0 bg-transparent text-text font-medium outline-none placeholder:text-text-muted/70 text-[inherit] disabled:cursor-default"
         />
         {editor.isEditable && (
           <button

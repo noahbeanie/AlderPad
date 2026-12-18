@@ -70,13 +70,13 @@ export function BacklinksPanel({
               key={item.id}
               type="button"
               onClick={() => onSelectNote(item.id)}
-              className="w-full text-left px-3 py-2 rounded-lg border border-border bg-bg-secondary/50 hover:bg-bg-muted transition-colors cursor-pointer"
+              className="w-full text-left px-3.5 py-2.5 rounded-lg border border-border bg-surface/80 hover:bg-bg-muted hover:border-text-muted/30 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
             >
               <div className="text-sm font-medium text-text truncate">
                 {cleanTitle(item.title)}
               </div>
               {item.snippet && (
-                <div className="text-xs text-text-muted truncate mt-0.5">
+                <div className="text-xs text-text-muted line-clamp-2 mt-0.5 leading-relaxed">
                   {item.snippet}
                 </div>
               )}

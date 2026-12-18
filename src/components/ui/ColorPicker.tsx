@@ -89,6 +89,14 @@ interface ColorPickerProps {
   defaultColor: string;
   onChange: (color: string) => void;
   onReset: () => void;
+  ariaLabel?: string;
+}
+
+export function formatColorDisplay(cssColor: string): string {
+  const { r, g, b, a } = parseColor(cssColor);
+  const hex = `#${rgbaToHex({ r, g, b, a: 1 }).toUpperCase()}`;
+  if (a >= 0.995) return hex;
+  return `${hex} · ${Math.round(a * 100)}%`;
 }
 
 export function ColorPicker({
@@ -96,8 +104,10 @@ export function ColorPicker({
   defaultColor,
   onChange,
   onReset,
+  ariaLabel = "Pick color",
 }: ColorPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [openUpward, setOpenUpward] = useState(false);
   const [hexDraft, setHexDraft] = useState("");
   const popoverRef = useRef<HTMLDivElement>(null);
   const swatchRef = useRef<HTMLButtonElement>(null);
@@ -111,10 +121,10 @@ export function ColorPicker({
     setHexDraft(rgbaToHex(parsed).toUpperCase());
   }, [parsed.r, parsed.g, parsed.b]);
 
-  // Close on outside click
+  // Close on outside click or Escape
   useEffect(() => {
     if (!isOpen) return;
-    const handler = (e: MouseEvent) => {
+    const handleMouseDown = (e: MouseEvent) => {
       if (
         popoverRef.current &&
         !popoverRef.current.contains(e.target as Node) &&
@@ -124,9 +134,32 @@ export function ColorPicker({
         setIsOpen(false);
       }
     };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setIsOpen(false);
+        swatchRef.current?.focus();
+      }
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      window.removeEventListener("keydown", handleKeyDown, true);
+    };
   }, [isOpen]);
+
+  const handleToggle = useCallback(() => {
+    setIsOpen((prev) => {
+      if (!prev && swatchRef.current) {
+        const rect = swatchRef.current.getBoundingClientRect();
+        const spaceBelow = window.innerHeight - rect.bottom;
+        setOpenUpward(spaceBelow < 310 && rect.top > spaceBelow);
+      }
+      return !prev;
+    });
+  }, []);
 
   const handlePickerChange = useCallback(
     (rgba: RgbaColor) => {
@@ -162,19 +195,37 @@ export function ColorPicker({
   return (
     <div className="relative">
       <button
+        type="button"
         ref={swatchRef}
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={handleToggle}
         className={cn(
-          "w-6.5 h-6.5 rounded-md border transition-colors cursor-pointer",
+          "relative w-6.5 h-6.5 rounded-md border overflow-hidden transition-colors cursor-pointer",
+          "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-1 focus-visible:ring-offset-bg",
           isOpen ? "border-accent" : "border-border hover:border-text-muted",
         )}
-        style={{ backgroundColor: color }}
-        aria-label="Pick color"
-      />
+        style={{
+          backgroundImage:
+            "linear-gradient(45deg, rgba(128,128,128,0.22) 25%, transparent 25%), linear-gradient(-45deg, rgba(128,128,128,0.22) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(128,128,128,0.22) 75%), linear-gradient(-45deg, transparent 75%, rgba(128,128,128,0.22) 75%)",
+          backgroundSize: "8px 8px",
+          backgroundPosition: "0 0, 0 4px, 4px -4px, -4px 0px",
+        }}
+        aria-label={ariaLabel}
+        aria-expanded={isOpen}
+      >
+        <span
+          className="absolute inset-0"
+          style={{ backgroundColor: color }}
+          aria-hidden="true"
+        />
+      </button>
       {isOpen && (
         <div
           ref={popoverRef}
-          className="absolute right-0 top-10 z-50 bg-bg border border-border rounded-lg shadow-lg p-3 flex flex-col gap-3"
+          data-color-picker-open="true"
+          className={cn(
+            "absolute right-0 z-50 bg-bg border border-border rounded-xl shadow-xl p-3 flex flex-col gap-3 animate-in fade-in-0 zoom-in-95",
+            openUpward ? "bottom-9 slide-in-from-bottom-2" : "top-9 slide-in-from-top-2",
+          )}
         >
           <RgbaColorPicker color={parsed} onChange={handlePickerChange} />
           <div className="flex items-center gap-2">
@@ -207,6 +258,7 @@ export function ColorPicker({
           </div>
           {isCustom && (
             <button
+              type="button"
               onClick={() => {
                 onReset();
                 setIsOpen(false);

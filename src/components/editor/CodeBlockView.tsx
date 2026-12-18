@@ -81,7 +81,8 @@ export function CodeBlockView({
           <select
             value={language}
             onChange={handleLanguageChange}
-            className="appearance-none bg-transparent text-text-muted text-xs h-6 cursor-pointer outline-none pr-4 pl-1.5 rounded hover:bg-bg-emphasis transition-colors"
+            aria-label="Code block language"
+            className="appearance-none bg-transparent text-text-muted text-xs h-6 cursor-pointer outline-none pr-4 pl-1.5 rounded hover:bg-bg-emphasis focus-visible:ring-2 focus-visible:ring-accent/50 transition-colors"
           >
             {SUPPORTED_LANGUAGES.map((lang) => (
               <option

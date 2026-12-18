@@ -268,7 +268,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
   },
   {
     title: "Callout",
-    description: "Highlighted note box (Note / Tip / Warning)",
+    description: "Highlighted note box (Note / Tip / Warning / Info)",
     category: "Basic",
     icon: (
       <span className="w-4 h-4 inline-flex items-center justify-center text-xs font-bold">

@@ -21,6 +21,7 @@ export const SlashCommandList = forwardRef<
     items={items}
     command={command}
     itemKey={(item) => item.title}
+    getCategory={(item) => item.category}
     renderItem={(item) => (
       <div className="flex items-center gap-2.5 min-w-52">
         <div className="w-7 h-7 rounded-md bg-bg-muted flex items-center justify-center shrink-0 text-text-muted [&_svg]:stroke-[1.6]">

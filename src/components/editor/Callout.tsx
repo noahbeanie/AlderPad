@@ -69,6 +69,7 @@ function CalloutView({
   const current = VARIANTS.find((v) => v.id === variant) ?? VARIANTS[0];
 
   const cycleVariant = () => {
+    if (!editor.isEditable) return;
     const idx = VARIANTS.findIndex((v) => v.id === variant);
     const next = VARIANTS[(idx + 1) % VARIANTS.length];
     updateAttributes({ calloutType: next.id });
@@ -76,9 +77,9 @@ function CalloutView({
 
   const labelColor =
     variant === "warning"
-      ? "#c78b2f"
+      ? "var(--color-callout-warning)"
       : variant === "info"
-        ? "#4b7399"
+        ? "var(--color-callout-info)"
         : variant === "tip"
           ? "var(--color-accent)"
           : "var(--color-text-muted)";
@@ -94,11 +95,12 @@ function CalloutView({
       >
         <button
           type="button"
+          disabled={!editor.isEditable}
           onClick={cycleVariant}
           onMouseDown={(e) => e.preventDefault()}
           title="Click to switch callout style (Note / Tip / Warning / Info)"
           style={{ color: labelColor }}
-          className="inline-flex items-center gap-1.5 text-xs font-medium tracking-tight opacity-85 hover:opacity-100 rounded px-1 -ml-1 py-0.5 transition-opacity cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-accent/40"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-tight hover:opacity-85 rounded px-1 -ml-1 py-0.5 transition-opacity cursor-pointer disabled:cursor-default disabled:hover:opacity-100 outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
         >
           <CalloutIcon variant={variant} />
           {current.label}

@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useRef, type ReactNode } from "react";
+import { useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   DownloadIcon,
@@ -8,127 +8,11 @@ import {
 } from "../icons";
 import { Button } from "../ui";
 import { useUpdates } from "../../context/UpdateContext";
+import { formatReleaseDate, ReleaseNotesContent } from "./ReleaseNotesContent";
 
 interface PatchNotesModalProps {
   open: boolean;
   onClose: () => void;
-}
-
-/** Format an ISO-8601 release timestamp into a short, readable local date. */
-function formatReleaseDate(raw?: string): string | null {
-  if (!raw) return null;
-  const parsed = new Date(raw);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
-
-/** Safely render inline **bold** and `code` spans without HTML injection. */
-function renderInline(text: string): ReactNode[] {
-  const parts: ReactNode[] = [];
-  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  let key = 0;
-
-  while ((match = tokenRegex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      parts.push(text.slice(lastIndex, match.index));
-    }
-    const token = match[0];
-    if (token.startsWith("**") && token.endsWith("**")) {
-      parts.push(
-        <strong key={key++} className="font-semibold text-text">
-          {token.slice(2, -2)}
-        </strong>,
-      );
-    } else if (token.startsWith("`") && token.endsWith("`")) {
-      parts.push(
-        <code
-          key={key++}
-          className="font-mono text-[12px] px-1 py-0.25 rounded bg-bg-muted text-text"
-        >
-          {token.slice(1, -1)}
-        </code>,
-      );
-    }
-    lastIndex = match.index + token.length;
-  }
-
-  if (lastIndex < text.length) {
-    parts.push(text.slice(lastIndex));
-  }
-  return parts;
-}
-
-/** Render simple CHANGELOG-style markdown (headings, bullets, paragraphs). */
-function renderReleaseNotes(body: string): ReactNode[] {
-  const lines = body.replace(/\r\n/g, "\n").split("\n");
-  const blocks: ReactNode[] = [];
-  let listItems: string[] = [];
-  let key = 0;
-
-  const flushList = () => {
-    if (listItems.length === 0) return;
-    blocks.push(
-      <ul key={key++} className="space-y-2.5">
-        {listItems.map((item, idx) => (
-          <li
-            key={idx}
-            className="flex items-start gap-2.5 text-[13.5px] leading-relaxed text-text-muted"
-          >
-            <span
-              className="mt-2 w-1.5 h-1.5 rounded-full bg-accent/80 shrink-0"
-              aria-hidden="true"
-            />
-            <span className="min-w-0 flex-1">{renderInline(item)}</span>
-          </li>
-        ))}
-      </ul>,
-    );
-    listItems = [];
-  };
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) {
-      flushList();
-      continue;
-    }
-
-    const bulletMatch = line.match(/^[-*•]\s+(.*)$/);
-    if (bulletMatch) {
-      listItems.push(bulletMatch[1]);
-      continue;
-    }
-
-    flushList();
-
-    const headingMatch = line.match(/^#{1,4}\s+(.*)$/);
-    if (headingMatch) {
-      blocks.push(
-        <h3
-          key={key++}
-          className="text-xs font-semibold uppercase tracking-[0.05em] text-text-muted/85 pt-2 first:pt-0"
-        >
-          {renderInline(headingMatch[1])}
-        </h3>,
-      );
-      continue;
-    }
-
-    blocks.push(
-      <p key={key++} className="text-[13.5px] leading-relaxed text-text-muted">
-        {renderInline(line)}
-      </p>,
-    );
-  }
-
-  flushList();
-  return blocks;
 }
 
 export function PatchNotesModal({ open, onClose }: PatchNotesModalProps) {
@@ -246,9 +130,9 @@ export function PatchNotesModal({ open, onClose }: PatchNotesModalProps) {
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+        <div className="flex-1 overflow-y-auto px-5 py-4">
           {notesBody ? (
-            renderReleaseNotes(notesBody)
+            <ReleaseNotesContent body={notesBody} />
           ) : (
             <p className="text-sm text-text-muted">
               No release notes were included for this version. You can view the
@@ -271,17 +155,19 @@ export function PatchNotesModal({ open, onClose }: PatchNotesModalProps) {
               )}
             </div>
             <div className="h-1.5 w-full rounded-full bg-bg-muted overflow-hidden">
-              <div
-                className="h-full rounded-full bg-accent transition-[width] duration-150"
-                style={{
-                  width:
-                    status === "installing"
-                      ? "100%"
-                      : progress !== null
-                        ? `${Math.max(4, progress)}%`
-                        : "35%",
-                }}
-              />
+              {status === "downloading" && progress === null ? (
+                <div className="h-full rounded-full bg-accent animate-indeterminate" />
+              ) : (
+                <div
+                  className="h-full rounded-full bg-accent transition-[width] duration-150"
+                  style={{
+                    width:
+                      status === "installing"
+                        ? "100%"
+                        : `${Math.max(4, progress ?? 0)}%`,
+                  }}
+                />
+              )}
             </div>
           </div>
         )}

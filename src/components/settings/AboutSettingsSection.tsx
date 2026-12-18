@@ -7,18 +7,24 @@ import {
   DownloadIcon,
   ExternalLinkIcon,
   GithubIcon,
+  NoteIcon,
   RefreshCwIcon,
   SpinnerIcon,
 } from "../icons";
 import { useUpdates } from "../../context/UpdateContext";
+import { getErrorMessage } from "../../lib/utils";
+import { ChangelogModal } from "../updates/ChangelogModal";
+import { ReleaseNotesContent } from "../updates/ReleaseNotesContent";
 import {
   SettingsHeader,
   SettingsSection,
   SettingsCard,
+  SettingsBadge,
 } from "./SettingsPrimitives";
 
 export function AboutSettingsSection() {
   const [appVersion, setAppVersion] = useState<string>("");
+  const [changelogOpen, setChangelogOpen] = useState(false);
   const {
     status,
     updateInfo,
@@ -41,13 +47,7 @@ export function AboutSettingsSection() {
       await invoke("open_url_safe", { url });
     } catch (err) {
       console.error("Failed to open URL:", err);
-      const message =
-        typeof err === "string" && err.trim().length > 0
-          ? err
-          : err instanceof Error && err.message.trim().length > 0
-            ? err.message
-            : "Failed to open URL";
-      toast.error(message);
+      toast.error(getErrorMessage(err, "Failed to open URL"));
     }
   };
 
@@ -57,16 +57,16 @@ export function AboutSettingsSection() {
     status === "installing";
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <SettingsHeader title="About" />
 
       <SettingsCard>
-        <div className="p-5 flex items-start gap-4">
-          <div className="w-15 h-15 rounded-2xl bg-bg border border-border/80 flex items-center justify-center shrink-0 shadow-xs">
+        <div className="p-5 flex items-center gap-4">
+          <div className="w-13 h-13 rounded-2xl bg-bg border border-border flex items-center justify-center shrink-0 shadow-xs">
             <img
               src="/alderpad-icon.png"
               alt="AlderPad"
-              className="w-11 h-11 object-contain drop-shadow-xs select-none"
+              className="w-9 h-9 object-contain drop-shadow-xs select-none"
             />
           </div>
           <div className="min-w-0 flex-1">
@@ -74,24 +74,27 @@ export function AboutSettingsSection() {
               <h2 className="text-lg font-semibold tracking-[-0.015em] text-text">
                 AlderPad
               </h2>
-              <span className="text-xs font-mono text-text-muted bg-bg border border-border/75 px-2 py-0.25 rounded-full">
+              <SettingsBadge className="font-mono">
                 v{appVersion || "…"}
-              </span>
+              </SettingsBadge>
             </div>
-            <p className="text-sm text-text-muted mt-1.5 leading-relaxed">
-              A fast, lightweight desktop notes app built with Tauri and Rust.
-              Every note is saved as a standard{" "}
-              <code className="font-mono text-xs">.md</code> file inside your
-              chosen folder.
-            </p>
-            <div className="flex items-center gap-2 mt-4">
+            <div className="flex items-center gap-2 mt-3 flex-wrap">
+              <Button
+                onClick={() => setChangelogOpen(true)}
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+              >
+                <NoteIcon className="w-4 h-4 stroke-[1.6]" />
+                Changelog
+              </Button>
               <Button
                 onClick={() =>
                   handleOpenUrl("https://github.com/noahbeanie/AlderPad")
                 }
                 variant="outline"
                 size="sm"
-                className="gap-1.5 bg-bg"
+                className="gap-1.5"
               >
                 <GithubIcon className="w-4 h-4 stroke-[1.6]" />
                 GitHub
@@ -104,7 +107,7 @@ export function AboutSettingsSection() {
                 }
                 variant="ghost"
                 size="sm"
-                className="gap-1.5 text-text-muted hover:text-text"
+                className="gap-1.5"
               >
                 Report an Issue
                 <ExternalLinkIcon className="w-3.5 h-3.5 stroke-[1.6]" />
@@ -136,12 +139,16 @@ export function AboutSettingsSection() {
                               : "Automatic updates"}
                 </span>
                 {status === "available" && updateInfo && (
-                  <span className="text-[11px] font-medium px-1.5 py-0.25 rounded-full bg-accent/12 text-accent">
-                    New
-                  </span>
+                  <SettingsBadge tone="accent">New</SettingsBadge>
                 )}
               </div>
-              <p className="text-xs text-text-muted mt-0.5">
+              <p
+                className={
+                  status === "error" && error
+                    ? "text-xs text-danger mt-0.5"
+                    : "text-xs text-text-muted mt-0.5"
+                }
+              >
                 {status === "available" && fallbackDownloadOnly
                   ? "This install format can't self-update automatically — download the latest installer from GitHub."
                   : status === "available" && updateInfo
@@ -183,7 +190,7 @@ export function AboutSettingsSection() {
                   disabled={isBusy}
                   variant="outline"
                   size="sm"
-                  className="gap-1.5 bg-bg"
+                  className="gap-1.5"
                 >
                   {isBusy ? (
                     <SpinnerIcon className="w-3.5 h-3.5 stroke-[1.7] animate-spin" />
@@ -196,7 +203,9 @@ export function AboutSettingsSection() {
                       ? "Downloading…"
                       : status === "installing"
                         ? "Installing…"
-                        : "Check for Updates"}
+                        : status === "error"
+                          ? "Try Again"
+                          : "Check for Updates"}
                 </Button>
               )}
             </div>
@@ -205,17 +214,19 @@ export function AboutSettingsSection() {
           {(status === "downloading" || status === "installing") && (
             <div className="px-4 py-3">
               <div className="h-1.5 w-full rounded-full bg-bg-muted overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-accent transition-[width] duration-150"
-                  style={{
-                    width:
-                      status === "installing"
-                        ? "100%"
-                        : progress !== null
-                          ? `${Math.max(4, progress)}%`
-                          : "35%",
-                  }}
-                />
+                {status === "downloading" && progress === null ? (
+                  <div className="h-full rounded-full bg-accent animate-indeterminate" />
+                ) : (
+                  <div
+                    className="h-full rounded-full bg-accent transition-[width] duration-150"
+                    style={{
+                      width:
+                        status === "installing"
+                          ? "100%"
+                          : `${Math.max(4, progress ?? 0)}%`,
+                    }}
+                  />
+                )}
               </div>
             </div>
           )}
@@ -224,38 +235,34 @@ export function AboutSettingsSection() {
             (status === "available" ||
               status === "downloading" ||
               status === "installing") && (
-              <div className="px-4 py-3 space-y-1.5">
-                <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-text-muted/80">
-                  Release Notes
+              <div className="px-4 py-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-text-muted">
+                    Release Notes
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void openReleasePage()}
+                    className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-text transition-colors cursor-pointer"
+                  >
+                    View on GitHub
+                    <ExternalLinkIcon className="w-3 h-3 stroke-[1.7]" />
+                  </button>
                 </div>
-                <p className="text-xs text-text-muted whitespace-pre-wrap leading-relaxed max-h-36 overflow-y-auto">
-                  {updateInfo.body}
-                </p>
+                <div className="max-h-44 overflow-y-auto pr-1">
+                  <ReleaseNotesContent body={updateInfo.body} compact />
+                </div>
               </div>
             )}
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Details">
-        <SettingsCard>
-          <div className="px-4 py-3 flex items-center justify-between text-sm">
-            <span className="text-text-muted">Note Format</span>
-            <span className="font-medium text-text">
-              Plain Markdown (<code className="font-mono text-xs">.md</code>)
-            </span>
-          </div>
-          <div className="px-4 py-3 flex items-center justify-between text-sm">
-            <span className="text-text-muted">Storage</span>
-            <span className="font-medium text-text">
-              Local or network folder
-            </span>
-          </div>
-          <div className="px-4 py-3 flex items-center justify-between text-sm">
-            <span className="text-text-muted">License</span>
-            <span className="font-medium text-text">MIT</span>
-          </div>
-        </SettingsCard>
-      </SettingsSection>
+      <ChangelogModal
+        open={changelogOpen}
+        onClose={() => setChangelogOpen(false)}
+        currentVersion={appVersion || undefined}
+        onOpenUrl={(url) => void handleOpenUrl(url)}
+      />
     </div>
   );
 }

@@ -1,10 +1,11 @@
-import { useEffect, useReducer } from "react";
+import { useCallback, useEffect, useReducer } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import { Button } from "../ui";
-import { CopyIcon, SpinnerIcon } from "../icons";
+import { CopyIcon, RefreshCwIcon, SpinnerIcon } from "../icons";
 import * as cliService from "../../services/cli";
 import type { CliStatus } from "../../services/cli";
+import { getErrorMessage } from "../../lib/utils";
 import {
   SettingsHeader,
   SettingsSection,
@@ -49,18 +50,18 @@ function cliReducer(state: CliState, action: CliAction): CliState {
 
 function CliUsageBlock() {
   return (
-    <div className="rounded-lg border border-border/75 bg-bg px-3.5 py-2.5 font-mono text-xs space-y-1">
+    <div className="rounded-lg border border-border bg-bg px-3.5 py-2.5 text-xs space-y-1.5">
       <div className="flex items-center justify-between gap-4">
-        <code className="text-text">alderpad file.md</code>
-        <span className="text-text-muted/80">Open a note</span>
+        <code className="font-mono text-text">alderpad file.md</code>
+        <span className="text-text-muted">Open a note</span>
       </div>
       <div className="flex items-center justify-between gap-4">
-        <code className="text-text">alderpad .</code>
-        <span className="text-text-muted/80">Open a folder</span>
+        <code className="font-mono text-text">alderpad .</code>
+        <span className="text-text-muted">Open a folder</span>
       </div>
       <div className="flex items-center justify-between gap-4">
-        <code className="text-text">alderpad</code>
-        <span className="text-text-muted/80">Launch AlderPad</span>
+        <code className="font-mono text-text">alderpad</code>
+        <span className="text-text-muted">Launch AlderPad</span>
       </div>
     </div>
   );
@@ -69,7 +70,7 @@ function CliUsageBlock() {
 export function ToolsSettingsSection() {
   const [cli, dispatchCli] = useReducer(cliReducer, cliInitialState);
 
-  useEffect(() => {
+  const loadStatus = useCallback(() => {
     cliService
       .getCliStatus()
       .then((status) => dispatchCli({ type: "loaded", status }))
@@ -79,6 +80,10 @@ export function ToolsSettingsSection() {
       });
   }, []);
 
+  useEffect(() => {
+    loadStatus();
+  }, [loadStatus]);
+
   const handleInstallCli = async () => {
     dispatchCli({ type: "operating" });
     try {
@@ -86,13 +91,11 @@ export function ToolsSettingsSection() {
       const status = await cliService.getCliStatus();
       dispatchCli({ type: "operated", status });
       toast.success(
-        "CLI tool installed. Open a new terminal to use `alderpad`.",
+        "CLI tool installed. Open a new terminal to run alderpad.",
       );
     } catch (err) {
       dispatchCli({ type: "operate_failed" });
-      toast.error(
-        err instanceof Error ? err.message : "Failed to install CLI tool",
-      );
+      toast.error(getErrorMessage(err, "Failed to install CLI tool"));
     }
   };
 
@@ -105,14 +108,12 @@ export function ToolsSettingsSection() {
       toast.success("CLI tool uninstalled.");
     } catch (err) {
       dispatchCli({ type: "operate_failed" });
-      toast.error(
-        err instanceof Error ? err.message : "Failed to uninstall CLI tool",
-      );
+      toast.error(getErrorMessage(err, "Failed to uninstall CLI tool"));
     }
   };
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <SettingsHeader
         title="CLI Tool"
         description="Launch AlderPad or open files and folders directly from your terminal."
@@ -120,11 +121,22 @@ export function ToolsSettingsSection() {
 
       <SettingsSection title="Command">
         {cli.error ? (
-          <div className="rounded-xl bg-red-500/10 border border-red-500/20 p-4">
-            <p className="text-sm text-red-500">
-              Could not check CLI status. Try restarting AlderPad.
-            </p>
-          </div>
+          <SettingsCard>
+            <div className="px-4 py-3.5 flex items-center justify-between gap-4">
+              <p className="text-sm text-danger">
+                Could not check CLI status. Try again or restart AlderPad.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={loadStatus}
+                className="gap-1.5 shrink-0"
+              >
+                <RefreshCwIcon className="w-3.5 h-3.5 stroke-[1.7]" />
+                Retry
+              </Button>
+            </div>
+          </SettingsCard>
         ) : cli.status === null ? (
           <SettingsCard>
             <div className="p-6 flex items-center justify-center">
@@ -147,9 +159,18 @@ export function ToolsSettingsSection() {
                     {cli.status.installed ? "Installed" : "Not installed"}
                   </div>
                   <div className="text-xs text-text-muted">
-                    {cli.status.installed
-                      ? "Available on your PATH as `alderpad`"
-                      : "Install the `alderpad` command to your PATH"}
+                    {cli.status.installed ? (
+                      <>
+                        Available on your PATH as{" "}
+                        <code className="font-mono text-text">alderpad</code>
+                      </>
+                    ) : (
+                      <>
+                        Install the{" "}
+                        <code className="font-mono text-text">alderpad</code>{" "}
+                        command to your PATH
+                      </>
+                    )}
                   </div>
                 </div>
               </div>

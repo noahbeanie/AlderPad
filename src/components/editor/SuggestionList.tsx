@@ -17,6 +17,7 @@ interface SuggestionListProps<T> {
   command: (item: T) => void;
   itemKey: (item: T) => string;
   renderItem: (item: T, isSelected: boolean) => ReactNode;
+  getCategory?: (item: T) => string | undefined;
   emptyText?: string;
   width?: string;
 }
@@ -27,6 +28,7 @@ function SuggestionListInner<T>(
     command,
     itemKey,
     renderItem,
+    getCategory,
     emptyText = "No results",
     width = "w-64",
   }: SuggestionListProps<T>,
@@ -82,28 +84,45 @@ function SuggestionListInner<T>(
   return (
     <div
       ref={listRef}
+      role="listbox"
       className={cn(
-        "bg-bg border border-border rounded-lg shadow-lg p-1.5 max-h-80 overflow-y-auto animate-slide-down flex flex-col gap-0.5",
+        "bg-bg border border-border rounded-xl shadow-lg p-1.5 max-h-80 overflow-y-auto animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 flex flex-col gap-0.5",
         width,
       )}
     >
-      {items.map((item, index) => (
-        <div
-          key={itemKey(item)}
-          data-index={index}
-          role="button"
-          tabIndex={-1}
-          onClick={() => command(item)}
-          className={cn(
-            "w-full text-left p-2 rounded-md transition-colors cursor-pointer",
-            selectedIndex === index
-              ? "bg-bg-muted text-text"
-              : "text-text hover:bg-bg-muted",
-          )}
-        >
-          {renderItem(item, selectedIndex === index)}
-        </div>
-      ))}
+      {items.map((item, index) => {
+        const category = getCategory?.(item);
+        const prevCategory = index > 0 ? getCategory?.(items[index - 1]) : undefined;
+        const showCategory = Boolean(category) && category !== prevCategory;
+        return (
+          <div key={itemKey(item)}>
+            {showCategory && (
+              <div
+                className={cn(
+                  "px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-text-muted select-none",
+                  index > 0 ? "pt-2 mt-1 border-t border-border/70" : "pt-0.5",
+                )}
+              >
+                {category}
+              </div>
+            )}
+            <div
+              data-index={index}
+              role="option"
+              aria-selected={selectedIndex === index}
+              tabIndex={-1}
+              onMouseEnter={() => setSelectedIndex(index)}
+              onClick={() => command(item)}
+              className={cn(
+                "w-full text-left p-2 rounded-lg transition-colors cursor-pointer",
+                selectedIndex === index ? "bg-bg-muted text-text" : "text-text",
+              )}
+            >
+              {renderItem(item, selectedIndex === index)}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
