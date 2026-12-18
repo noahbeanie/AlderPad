@@ -13,6 +13,7 @@ import {
   SIDEBAR_RAIL_PX,
 } from "./lib/sidebar";
 import { Editor, type TemplateModeData } from "./components/editor/Editor";
+import { SplitEditorPane } from "./components/editor/SplitEditorPane";
 import type { Editor as TiptapEditor } from "@tiptap/react";
 import { FolderPicker } from "./components/layout/FolderPicker";
 import { CommandPalette } from "./components/command-palette/CommandPalette";
@@ -68,6 +69,7 @@ function AppContent() {
     goBack,
     goForward,
     reloadCurrentNote,
+    refreshNotes,
     currentNote,
     syncNotesFolder,
   } = useNotes();
@@ -79,6 +81,8 @@ function AppContent() {
   currentNoteRef.current = currentNote;
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [initialSearchTag, setInitialSearchTag] = useState<string | null>(null);
+  const [splitNoteId, setSplitNoteId] = useState<string | null>(null);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<NoteTemplate | null>(
     null,
@@ -172,6 +176,7 @@ function AppContent() {
     let unlisten: (() => void) | undefined;
     listen<string>("set-notes-folder", async (event) => {
       setEditingTemplate(null);
+      setSplitNoteId(null);
       if (focusModeRef.current) {
         setFocusMode(false);
         setSidebarVisible(sidebarBeforeFocusRef.current);
@@ -192,15 +197,61 @@ function AppContent() {
     setSidebarVisible((prev) => !prev);
   }, []);
 
+  // Listen for inline #tag clicks, sidebar tag clicks, and "Open to the Side"
+  useEffect(() => {
+    const onFilterByTag = (e: Event) => {
+      const tag = (e as CustomEvent<string>).detail;
+      if (!tag) return;
+      setPaletteOpen(false);
+      setInitialSearchTag(tag);
+      setView("notes");
+      setSearchOpen(true);
+    };
+    const onOpenSplitNote = (e: Event) => {
+      const noteId = (e as CustomEvent<string>).detail;
+      if (!noteId) return;
+      setView("notes");
+      if (focusModeRef.current) {
+        setFocusMode(false);
+        setSidebarVisible(sidebarBeforeFocusRef.current);
+      }
+      setSplitNoteId(noteId);
+    };
+    window.addEventListener("filter-by-tag", onFilterByTag);
+    window.addEventListener("open-split-note", onOpenSplitNote);
+    return () => {
+      window.removeEventListener("filter-by-tag", onFilterByTag);
+      window.removeEventListener("open-split-note", onOpenSplitNote);
+    };
+  }, []);
+
+  // Close split pane if its note was deleted or the folder changed
+  useEffect(() => {
+    setSplitNoteId(null);
+  }, [notesFolder]);
+
+  useEffect(() => {
+    if (!splitNoteId || isLoading) return;
+    if (!notes.some((n) => n.id === splitNoteId)) {
+      setSplitNoteId(null);
+    }
+  }, [notes, splitNoteId, isLoading]);
+
   const handleOpenSearch = useCallback(() => {
     setPaletteOpen(false);
+    setInitialSearchTag(null);
     setSearchOpen(true);
   }, []);
 
   const handleCloseSearch = useCallback(() => {
     setSearchOpen(false);
+    setInitialSearchTag(null);
     editorRef.current?.commands.focus();
   }, []);
+
+  const toggleSplitView = useCallback(() => {
+    setSplitNoteId((prev) => (prev ? null : selectedNoteId));
+  }, [selectedNoteId]);
 
   const toggleFocusMode = useCallback(() => {
     const currentlyFocused = focusModeRef.current;
@@ -644,12 +695,28 @@ function AppContent() {
                 sidebarVisible={sidebarVisible}
                 focusMode={focusMode}
                 onToggleFocusMode={toggleFocusMode}
+                splitOpen={Boolean(splitNoteId && !focusMode)}
+                onToggleSplit={toggleSplitView}
                 templateMode={templateModeData}
                 onEditorReady={(editor) => {
                   editorRef.current = editor;
                 }}
               />
             </ErrorBoundary>
+            {splitNoteId && !focusMode && (
+              <ErrorBoundary
+                scope="editor"
+                resetKey={`split:${splitNoteId}`}
+                onReset={() => setSplitNoteId(null)}
+              >
+                <SplitEditorPane
+                  noteId={splitNoteId}
+                  onNoteIdChange={setSplitNoteId}
+                  onClose={() => setSplitNoteId(null)}
+                  onNoteSaved={refreshNotes}
+                />
+              </ErrorBoundary>
+            )}
           </>
         )}
       </div>
@@ -672,7 +739,11 @@ function AppContent() {
         </Suspense>
       )}
 
-      <SearchModal open={searchOpen} onClose={handleCloseSearch} />
+      <SearchModal
+        open={searchOpen}
+        onClose={handleCloseSearch}
+        initialTag={initialSearchTag}
+      />
 
       <TemplatesModal
         open={templatesOpen}

@@ -5,6 +5,8 @@ export interface NoteMetadata {
   title: string;
   preview: string;
   modified: number;
+  created?: number;
+  tags?: string[];
 }
 
 export interface Note {
@@ -22,6 +24,7 @@ export interface ThemeSettings {
 export type FontFamily = "system-sans" | "serif" | "monospace";
 export type TextDirection = "auto" | "ltr" | "rtl";
 export type EditorWidth = "narrow" | "normal" | "wide" | "full" | "custom";
+export type NoteSortOrder = "custom" | "modified" | "title" | "created";
 
 export interface EditorFontSettings {
   baseFontFamily?: FontFamily;
@@ -66,6 +69,8 @@ export interface Settings {
   customShortcuts?: CustomShortcuts;
   templatesSeeded?: boolean;
   starterNotesSeeded?: boolean;
+  noteSortOrder?: NoteSortOrder;
+  spellCheck?: boolean;
 }
 
 export interface FolderNode {

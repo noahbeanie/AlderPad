@@ -30,6 +30,7 @@ import {
   resolveWikilink,
   replaceNoteHeading,
 } from "../wikilinks";
+import { sortNotesByOrder } from "../folderTree";
 import type { NoteMetadata } from "../../types/note";
 
 describe("cleanTitle", () => {
@@ -327,5 +328,43 @@ describe("wikilink parsing & resolution", () => {
     expect(replaceNoteHeading("Just a paragraph", "Added Title")).toBe(
       "# Added Title\n\nJust a paragraph",
     );
+  });
+});
+
+describe("sortNotesByOrder", () => {
+  const mk = (
+    id: string,
+    title: string,
+    modified: number,
+    created: number,
+  ): NoteMetadata => ({ id, title, preview: "", modified, created });
+
+  const notes = [
+    mk("b", "Beta", 200, 100),
+    mk("a", "alpha", 100, 300),
+    mk("c", "Gamma", 300, 200),
+  ];
+
+  it("sorts by custom order (unlisted notes first), modified, title, and created", () => {
+    expect(sortNotesByOrder(notes, ["c", "a"], "custom").map((n) => n.id)).toEqual([
+      "b",
+      "c",
+      "a",
+    ]);
+    expect(sortNotesByOrder(notes, ["c", "a"], "modified").map((n) => n.id)).toEqual([
+      "c",
+      "b",
+      "a",
+    ]);
+    expect(sortNotesByOrder(notes, ["c", "a"], "title").map((n) => n.id)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+    expect(sortNotesByOrder(notes, ["c", "a"], "created").map((n) => n.id)).toEqual([
+      "a",
+      "c",
+      "b",
+    ]);
   });
 });

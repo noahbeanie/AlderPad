@@ -2,6 +2,14 @@
 
 All notable changes to AlderPad are documented in this file.
 
+## [0.2.0] - 2026-12-18
+
+- **Inline `#tags` & filtering:** Write `#tags` (including nested `#work/backend`) inline or in YAML frontmatter. Tags render as clickable pills in the editor while automatically skipping headings, code blocks, inline code, links, and hex colors (`#ff8800`). Clicking a tag opens **Search** filtered with a removable tag chip alongside a quick tag bar, and a collapsible **Tags** section appears in the sidebar whenever your folder contains tags.
+- **Sidebar sorting:** Sort notes by **Custom order**, **Last edited**, **Title (A–Z)**, or **Date created** from the new sort menu in the sidebar header (supported in both folder-tree and flat views, saved per folder). Dragging a note to reorder it within a folder automatically switches back to **Custom order**.
+- **Side-by-side split view:** Open a second note beside the current one using the **Split view** button in the editor header or **Open to the Side** from any note menu. Shortcuts like `Find` and `/` slash commands stay scoped to the focused pane, the Outline rail hides cleanly while split to preserve writing space, and there is no extra chrome when closed.
+- **Spellcheck toggle:** Added a per-folder **Spellcheck** switch under **Settings → Appearance** (enabled by default) that updates the editor live.
+- **Optional macOS & Windows code signing:** Pre-wired Hardened Runtime, WKWebView entitlements, and optional Apple notarization and Windows Authenticode signing into the release workflow, with setup documentation in `docs/SIGNING.md`. Releases continue building unsigned cleanly whenever signing secrets are not configured.
+
 ## [0.1.10] - 2026-12-18
 
 - **Fixed lingering tooltips & animations:** Disabled hoverable-content grace polygons on tooltips, added `pointer-events-none`, and removed exit delay so moving between adjacent toolbar buttons dismisses the previous tooltip immediately. Converted enter/exit/slide animation classes to Tailwind v4 `@utility` rules so `data-state` and `data-side` transitions compile properly across tooltips and dialogs.

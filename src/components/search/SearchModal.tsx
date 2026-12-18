@@ -21,11 +21,13 @@ import {
   FolderIcon,
   AddNoteIcon,
   ExternalLinkIcon,
+  HashIcon,
 } from "../icons";
 
 interface SearchModalProps {
   open: boolean;
   onClose: () => void;
+  initialTag?: string | null;
 }
 
 interface DisplayItem {
@@ -105,10 +107,11 @@ function highlightMatches(text: string, query: string): ReactNode {
   });
 }
 
-export function SearchModal({ open, onClose }: SearchModalProps) {
+export function SearchModal({ open, onClose, initialTag = null }: SearchModalProps) {
   const { notes, selectedNoteId, selectNote, createNoteWithContent } =
     useNotes();
   const [query, setQuery] = useState("");
+  const [activeTag, setActiveTag] = useState<string | null>(null);
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [searchError, setSearchError] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
@@ -120,10 +123,34 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
 
   const trimmedQuery = query.trim();
 
+  // Compute all unique tags across the workspace sorted by frequency desc, then name
+  const allTags = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const n of notes) {
+      for (const tag of n.tags ?? []) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+  }, [notes]);
+
+  const noteTagsById = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const n of notes) {
+      if (n.tags && n.tags.length > 0) {
+        map.set(n.id, new Set(n.tags));
+      }
+    }
+    return map;
+  }, [notes]);
+
   // Reset and focus input every time modal opens
   useEffect(() => {
     if (open) {
       setQuery("");
+      setActiveTag(initialTag ? initialTag.toLowerCase() : null);
       setResults(null);
       setSearchError(false);
       setIsSearching(false);
@@ -132,7 +159,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
         inputRef.current?.focus();
       });
     }
-  }, [open]);
+  }, [open, initialTag]);
 
   // Close on Escape from anywhere inside the modal (even when focus leaves the input)
   useEffect(() => {
@@ -185,34 +212,39 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
     return () => window.clearTimeout(timer);
   }, [open, trimmedQuery]);
 
-  // Build display list: recent notes when empty, search hits when querying
+  // Build display list: recent notes when empty, search hits when querying, filtered by activeTag
   const items = useMemo<DisplayItem[]>(() => {
+    const matchesTag = (id: string) =>
+      !activeTag || Boolean(noteTagsById.get(id)?.has(activeTag));
+
     if (!trimmedQuery) {
-      return [...notes]
-        .sort((a, b) => b.modified - a.modified)
-        .slice(0, 12)
-        .map((n) => ({
-          id: n.id,
-          title: cleanTitle(n.title),
-          preview: n.preview,
-          modified: n.modified,
-          folder: getFolderPath(n.id),
-        }));
+      const sorted = [...notes]
+        .filter((n) => matchesTag(n.id))
+        .sort((a, b) => b.modified - a.modified);
+      return (activeTag ? sorted : sorted.slice(0, 12)).map((n) => ({
+        id: n.id,
+        title: cleanTitle(n.title),
+        preview: n.preview,
+        modified: n.modified,
+        folder: getFolderPath(n.id),
+      }));
     }
 
-    return (results ?? []).map((r) => ({
-      id: r.id,
-      title: cleanTitle(r.title),
-      preview: r.preview,
-      modified: r.modified,
-      folder: getFolderPath(r.id),
-    }));
-  }, [trimmedQuery, notes, results]);
+    return (results ?? [])
+      .filter((r) => matchesTag(r.id))
+      .map((r) => ({
+        id: r.id,
+        title: cleanTitle(r.title),
+        preview: r.preview,
+        modified: r.modified,
+        folder: getFolderPath(r.id),
+      }));
+  }, [trimmedQuery, notes, results, activeTag, noteTagsById]);
 
   // Reset highlighted index when list changes
   useEffect(() => {
     setSelectedIndex(0);
-  }, [trimmedQuery, results]);
+  }, [trimmedQuery, results, activeTag]);
 
   // Keep selected item scrolled into view
   useEffect(() => {
@@ -317,15 +349,43 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
       >
         <div className="w-full max-w-2xl max-h-[70vh] bg-bg rounded-xl shadow-2xl border border-border overflow-hidden flex flex-col animate-slide-down pointer-events-auto">
           {/* Search input bar */}
-          <div className="flex items-center gap-2.5 px-4 h-12.5 border-b border-border shrink-0">
+          <div className="flex items-center gap-2 px-4 h-12.5 border-b border-border shrink-0">
             <SearchIcon className="w-4.5 h-4.5 stroke-[1.7] text-text-muted shrink-0" />
+            {activeTag && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-accent/15 text-accent text-xs font-medium shrink-0">
+                <HashIcon className="w-3 h-3 stroke-[2]" />
+                {activeTag}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTag(null);
+                    inputRef.current?.focus();
+                  }}
+                  aria-label={`Remove #${activeTag} filter`}
+                  className="ml-0.5 rounded hover:bg-accent/20 p-0.25 cursor-pointer"
+                >
+                  <XIcon className="w-3 h-3 stroke-[2]" />
+                </button>
+              </span>
+            )}
             <input
               ref={inputRef}
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Search notes by title, folder, or content…"
+              onKeyDown={(e) => {
+                if (e.key === "Backspace" && !query && activeTag) {
+                  e.preventDefault();
+                  setActiveTag(null);
+                  return;
+                }
+                handleKeyDown(e);
+              }}
+              placeholder={
+                activeTag
+                  ? `Search within #${activeTag}…`
+                  : "Search notes by title, folder, or content…"
+              }
               aria-label="Search notes"
               className="flex-1 min-w-0 bg-transparent text-[15px] text-text placeholder:text-text-muted/60 outline-none"
             />
@@ -352,6 +412,42 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
             </button>
           </div>
 
+          {/* Quick tag filter bar */}
+          {allTags.length > 0 && (
+            <div className="flex items-center gap-1.5 px-4 py-2 border-b border-border/70 bg-bg-secondary/35 overflow-x-auto shrink-0 select-none">
+              <HashIcon className="w-3.5 h-3.5 stroke-[1.8] text-text-muted/60 shrink-0 mr-0.5" />
+              {allTags.map(({ tag, count }) => {
+                const isSelected = activeTag === tag;
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => {
+                      setActiveTag(isSelected ? null : tag);
+                      inputRef.current?.focus();
+                    }}
+                    className={cn(
+                      "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium shrink-0 transition-colors cursor-pointer",
+                      isSelected
+                        ? "bg-accent text-text-inverse"
+                        : "bg-bg-muted/80 text-text-muted hover:text-text hover:bg-bg-muted",
+                    )}
+                  >
+                    <span>#{tag}</span>
+                    <span
+                      className={cn(
+                        "text-[10px] tabular-nums",
+                        isSelected ? "opacity-80" : "opacity-60",
+                      )}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Results list */}
           <div
             ref={listRef}
@@ -360,7 +456,9 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
             <div className="px-2.5 pt-1 pb-1.5 flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-text-muted/70 select-none">
               <span>
                 {!trimmedQuery
-                  ? "Recent notes"
+                  ? activeTag
+                    ? `${items.length} ${items.length === 1 ? "note" : "notes"} tagged #${activeTag}`
+                    : "Recent notes"
                   : isSearching
                     ? "Searching…"
                     : searchError
@@ -460,7 +558,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
               </div>
             ) : !trimmedQuery ? (
               <div className="py-10 px-4 text-center text-sm text-text-muted">
-                No notes yet
+                {activeTag ? `No notes tagged #${activeTag}` : "No notes yet"}
               </div>
             ) : null}
           </div>

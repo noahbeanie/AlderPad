@@ -9,6 +9,8 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useNotes } from "../../context/NotesContext";
+import { useTheme } from "../../context/ThemeContext";
+import type { NoteSortOrder } from "../../types/note";
 import {
   buildFolderTree,
   countNotesInFolder,
@@ -42,6 +44,9 @@ import {
   CopyIcon,
   ExternalLinkIcon,
   ArrowUpIcon,
+  ArrowUpDownIcon,
+  CheckIcon,
+  ColumnsIcon,
   PlusIcon,
   MoreHorizontalIcon,
 } from "../icons";
@@ -427,6 +432,17 @@ const FileItem = memo(function FileItem({
                   </DropdownMenu.Item>
                   <DropdownMenu.Item
                     className={menuItemClass}
+                    onSelect={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("open-split-note", { detail: note.id }),
+                      )
+                    }
+                  >
+                    <ColumnsIcon className="w-3.75 h-3.75 stroke-[1.6]" />
+                    Open to the Side
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    className={menuItemClass}
                     onSelect={handleOpenInNewWindow}
                   >
                     <ExternalLinkIcon className="w-3.75 h-3.75 stroke-[1.6]" />
@@ -503,6 +519,17 @@ const FileItem = memo(function FileItem({
           >
             <CopyIcon className="w-3.75 h-3.75 stroke-[1.6]" />
             Duplicate
+          </ContextMenu.Item>
+          <ContextMenu.Item
+            className={menuItemClass}
+            onSelect={() =>
+              window.dispatchEvent(
+                new CustomEvent("open-split-note", { detail: note.id }),
+              )
+            }
+          >
+            <ColumnsIcon className="w-3.75 h-3.75 stroke-[1.6]" />
+            Open to the Side
           </ContextMenu.Item>
           <ContextMenu.Item
             className={menuItemClass}
@@ -1030,6 +1057,7 @@ export function FolderTreeView({
     moveNote,
     moveFolder,
   } = useNotes();
+  const { noteSortOrder, setNoteSortOrder } = useTheme();
 
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() =>
     loadStringSet(COLLAPSED_FOLDERS_KEY),
@@ -1123,9 +1151,29 @@ export function FolderTreeView({
         knownFolders,
         settings?.noteOrder,
         settings?.folderOrder,
+        noteSortOrder,
       ),
-    [notes, pinnedIds, knownFolders, settings?.noteOrder, settings?.folderOrder],
+    [
+      notes,
+      pinnedIds,
+      knownFolders,
+      settings?.noteOrder,
+      settings?.folderOrder,
+      noteSortOrder,
+    ],
   );
+
+  const allTags = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const n of notes) {
+      for (const tag of n.tags ?? []) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+  }, [notes]);
 
   // All pinned notes (unfiled + notes inside folders) in user's pinnedNoteIds order
   const allPinnedNotes = useMemo(() => {
@@ -1527,6 +1575,59 @@ export function FolderTreeView({
     [createNote],
   );
 
+  const sortOptions: { value: NoteSortOrder; label: string }[] = [
+    { value: "custom", label: "Custom order" },
+    { value: "modified", label: "Last edited" },
+    { value: "title", label: "Title (A–Z)" },
+    { value: "created", label: "Date created" },
+  ];
+  const currentSortLabel =
+    sortOptions.find((o) => o.value === noteSortOrder)?.label ?? "Custom order";
+  const isTagsCollapsed = collapsedSections.has("tags");
+
+  const sortMenuButton = (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button
+          type="button"
+          title={`Sort notes: ${currentSortLabel}`}
+          aria-label={`Sort notes (${currentSortLabel})`}
+          className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+            noteSortOrder !== "custom"
+              ? "text-accent hover:bg-bg-muted"
+              : "text-text-muted/75 hover:text-text hover:bg-bg-muted"
+          }`}
+        >
+          <ArrowUpDownIcon className="w-3.5 h-3.5 stroke-[1.7]" />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className={menuContentClass}
+          sideOffset={4}
+          align="end"
+          onCloseAutoFocus={(e) => e.preventDefault()}
+        >
+          <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-text-muted/70">
+            Sort notes
+          </div>
+          {sortOptions.map((opt) => (
+            <DropdownMenu.Item
+              key={opt.value}
+              className={menuItemClass}
+              onSelect={() => setNoteSortOrder(opt.value)}
+            >
+              <span className="flex-1">{opt.label}</span>
+              {noteSortOrder === opt.value && (
+                <CheckIcon className="w-3.5 h-3.5 stroke-[2] text-accent shrink-0" />
+              )}
+            </DropdownMenu.Item>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+
   const newNoteAndFolderActions = (
     <>
       <button
@@ -1622,15 +1723,18 @@ export function FolderTreeView({
               isCollapsed={isFoldersCollapsed}
               onToggle={() => handleToggleSection("folders")}
               action={
-                <button
-                  type="button"
-                  onClick={handleRequestNewTopFolder}
-                  title="New folder"
-                  aria-label="New folder"
-                  className="w-6 h-6 rounded-md flex items-center justify-center text-text-muted/75 hover:text-text hover:bg-bg-muted transition-colors cursor-pointer"
-                >
-                  <FolderPlusIcon className="w-3.75 h-3.75 stroke-[1.6]" />
-                </button>
+                <>
+                  {sortMenuButton}
+                  <button
+                    type="button"
+                    onClick={handleRequestNewTopFolder}
+                    title="New folder"
+                    aria-label="New folder"
+                    className="w-6 h-6 rounded-md flex items-center justify-center text-text-muted/75 hover:text-text hover:bg-bg-muted transition-colors cursor-pointer"
+                  >
+                    <FolderPlusIcon className="w-3.75 h-3.75 stroke-[1.6]" />
+                  </button>
+                </>
               }
             />
             {!isFoldersCollapsed && (
@@ -1688,7 +1792,10 @@ export function FolderTreeView({
                 onToggle={() => handleToggleSection("notes")}
                 action={
                   !hasFolders ? (
-                    newNoteAndFolderActions
+                    <>
+                      {sortMenuButton}
+                      {newNoteAndFolderActions}
+                    </>
                   ) : (
                     <button
                       type="button"
@@ -1741,6 +1848,40 @@ export function FolderTreeView({
             </div>
           )}
         </div>
+
+        {/* 4. Tags section (only shown when notes contain #tags; opens SearchModal filtered) */}
+        {allTags.length > 0 && (
+          <div className="mt-2 pt-1.5 pb-1.5 border-t border-border/50 shrink-0">
+            <SectionHeader
+              label="Tags"
+              isCollapsed={isTagsCollapsed}
+              onToggle={() => handleToggleSection("tags")}
+            />
+            {!isTagsCollapsed && (
+              <div className="flex flex-wrap gap-1 px-1.5 pt-1">
+                {allTags.map(({ tag, count }) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("filter-by-tag", { detail: tag }),
+                      )
+                    }
+                    title={`Filter notes by #${tag}`}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs text-text-muted hover:text-text bg-bg-muted/60 hover:bg-bg-muted transition-colors cursor-pointer max-w-full"
+                  >
+                    <span className="text-accent/85">#</span>
+                    <span className="truncate">{tag}</span>
+                    <span className="text-[10px] text-text-muted/60 tabular-nums shrink-0">
+                      {count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Delete folder confirmation dialog */}

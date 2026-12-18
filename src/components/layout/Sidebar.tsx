@@ -35,7 +35,7 @@ import {
 } from "../icons";
 import { isMac } from "../../lib/platform";
 import { cleanTitle } from "../../lib/utils";
-import { useShortcuts } from "../../context/ThemeContext";
+import { useShortcuts, useTheme } from "../../context/ThemeContext";
 import { useUpdates } from "../../context/UpdateContext";
 import * as notesService from "../../services/notes";
 import { FolderNameDialog } from "../notes/FolderNameDialog";
@@ -89,6 +89,9 @@ export function Sidebar({
   notesRef.current = notes;
   const [multiSelectedNoteIds, setMultiSelectedNoteIds] = useState<Set<string>>(new Set());
   const [lastClickedNoteId, setLastClickedNoteId] = useState<string | null>(null);
+  const { noteSortOrder, setNoteSortOrder } = useTheme();
+  const noteSortOrderRef = useRef(noteSortOrder);
+  noteSortOrderRef.current = noteSortOrder;
   const multiSelectedRef = useRef(multiSelectedNoteIds) as RefObject<Set<string>>;
   multiSelectedRef.current = multiSelectedNoteIds;
   const hoverExpandTimerRef = useRef<number | null>(null);
@@ -218,6 +221,13 @@ export function Sidebar({
               if (activeScope === "__pinned__") {
                 await reorderPinnedNotes(nextOrder);
               } else {
+                if (noteSortOrderRef.current !== "custom") {
+                  setNoteSortOrder("custom");
+                  toast.info("Switched to custom note order", {
+                    id: "sort-custom",
+                    duration: 1800,
+                  });
+                }
                 await reorderNotes(activeScope, nextOrder);
               }
             }

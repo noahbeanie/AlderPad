@@ -19,6 +19,7 @@ import {
   SettingsBadge,
   SettingsSegmentedControl,
   SettingsStepper,
+  ToggleSwitch,
 } from "./SettingsPrimitives";
 
 const colorLabels: { key: ThemeColorKey; label: string; group: string }[] = [
@@ -230,6 +231,8 @@ export function AppearanceSettingsSection() {
     resetEditorFontSettings,
     textDirection,
     setTextDirection,
+    spellCheck,
+    setSpellCheck,
     editorWidth,
     setEditorWidth,
     interfaceZoom,
@@ -554,6 +557,17 @@ export function AppearanceSettingsSection() {
               value={textDirection}
               onChange={setTextDirection}
               ariaLabel="Text direction"
+            />
+          </SettingsRow>
+
+          <SettingsRow
+            title="Spellcheck"
+            description="Underline misspelled words while writing."
+          >
+            <ToggleSwitch
+              checked={spellCheck}
+              onChange={setSpellCheck}
+              ariaLabel="Toggle spellcheck"
             />
           </SettingsRow>
 

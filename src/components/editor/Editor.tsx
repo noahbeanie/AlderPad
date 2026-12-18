@@ -61,6 +61,7 @@ import { SearchToolbar } from "./SearchToolbar";
 import { SlashCommand } from "./SlashCommand";
 import { Wikilink, type WikilinkStorage } from "./Wikilink";
 import { WikilinkSuggestion } from "./WikilinkSuggestion";
+import { TagHighlight } from "./TagHighlight";
 import { EditorWidthHandles } from "./EditorWidthHandle";
 import { HighlightMark } from "./HighlightMark";
 import { Callout } from "./Callout";
@@ -103,6 +104,8 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ZenIcon,
+  ColumnsIcon,
+  XIcon,
 } from "../icons";
 
 function formatDateTime(timestamp: number): string {
@@ -226,6 +229,10 @@ interface EditorProps {
   sidebarVisible?: boolean;
   focusMode?: boolean;
   onToggleFocusMode?: () => void;
+  splitOpen?: boolean;
+  onToggleSplit?: () => void;
+  isSplitPane?: boolean;
+  onCloseSplit?: () => void;
   previewMode?: PreviewModeData;
   templateMode?: TemplateModeData;
   onEditorReady?: (editor: TiptapEditor | null) => void;
@@ -291,6 +298,10 @@ export function Editor({
   sidebarVisible,
   focusMode,
   onToggleFocusMode,
+  splitOpen,
+  onToggleSplit,
+  isSplitPane,
+  onCloseSplit,
   onEditorReady,
   previewMode,
   templateMode,
@@ -363,7 +374,7 @@ export function Editor({
   const pinNote = notesCtx?.pinNote;
   const unpinNote = notesCtx?.unpinNote;
   const notes = notesCtx?.notes;
-  const { textDirection } = useTheme();
+  const { textDirection, spellCheck } = useTheme();
   const [isSaving, setIsSaving] = useState(false);
   const [wordCount, setWordCount] = useState(0);
   const [tocOpen, setTocOpen] = useState<boolean>(() => {
@@ -683,6 +694,7 @@ export function Editor({
   // Open breadcrumb move menu when triggered from Command Palette
   useEffect(() => {
     const handleOpenMoveMenu = () => {
+      if (isSplitPane) return;
       if (
         !previewMode &&
         !templateMode &&
@@ -696,7 +708,7 @@ export function Editor({
     window.addEventListener("open-move-note-menu", handleOpenMoveMenu);
     return () =>
       window.removeEventListener("open-move-note-menu", handleOpenMoveMenu);
-  }, [previewMode, templateMode, settings?.foldersEnabled]);
+  }, [previewMode, templateMode, settings?.foldersEnabled, isSplitPane]);
 
   const handleMoveCurrentNote = useCallback(
     async (targetFolder: string) => {
@@ -903,12 +915,13 @@ export function Editor({
       SlashCommand,
       Wikilink,
       WikilinkSuggestion,
+      TagHighlight,
     ],
     editorProps: {
       attributes: {
         class:
           "prose prose-lg dark:prose-invert max-w-3xl mx-auto focus:outline-none min-h-full px-6 pt-8 pb-24",
-        spellcheck: "true",
+        spellcheck: String(spellCheck),
         autocorrect: "on",
         autocapitalize: "sentences",
       },
@@ -1166,6 +1179,12 @@ export function Editor({
   // Track reloadVersion to detect manual refreshes
   const lastReloadVersionRef = useRef(0);
 
+  // Sync spellcheck attribute live when toggled in Settings
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    editor.view.dom.setAttribute("spellcheck", String(spellCheck));
+  }, [editor, spellCheck]);
+
   // Notify parent component when editor is ready (and clear on unmount)
   useEffect(() => {
     onEditorReady?.(editor);
@@ -1290,6 +1309,22 @@ export function Editor({
 
     const handleEditorClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
+
+      // Check for inline #tag click (when not selecting text)
+      const tagEl = target.closest<HTMLElement>("[data-tag]");
+      if (tagEl && (!isSpecialMode || isSplitPane)) {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed) {
+          const tag = tagEl.getAttribute("data-tag");
+          if (tag) {
+            e.preventDefault();
+            window.dispatchEvent(
+              new CustomEvent("filter-by-tag", { detail: tag }),
+            );
+            return;
+          }
+        }
+      }
 
       // Check for wikilink click first (no modifier key required)
       const wikilinkEl = target.closest("[data-wikilink]");
@@ -1430,7 +1465,7 @@ export function Editor({
     return () => {
       editorElement.removeEventListener("click", handleEditorClick);
     };
-  }, [editor]);
+  }, [editor, isSpecialMode, isSplitPane]);
 
   // Load note content when the current note changes
   useEffect(() => {
@@ -1958,10 +1993,22 @@ export function Editor({
 
   // Listen for slash command actions (image, file attachment, web link, emoji picker)
   useEffect(() => {
-    const onImage = () => void handleAddImage();
-    const onFile = () => void handleAttachFile();
-    const onLink = () => requestAnimationFrame(() => handleAddLink());
-    const onEmoji = () => requestAnimationFrame(() => handleOpenEmojiPicker());
+    const onImage = () => {
+      if (!editor?.isFocused) return;
+      void handleAddImage();
+    };
+    const onFile = () => {
+      if (!editor?.isFocused) return;
+      void handleAttachFile();
+    };
+    const onLink = () => {
+      if (!editor?.isFocused) return;
+      requestAnimationFrame(() => handleAddLink());
+    };
+    const onEmoji = () => {
+      if (!editor?.isFocused) return;
+      requestAnimationFrame(() => handleOpenEmojiPicker());
+    };
 
     window.addEventListener("slash-command-image", onImage);
     window.addEventListener("slash-command-file", onFile);
@@ -1973,17 +2020,16 @@ export function Editor({
       window.removeEventListener("slash-command-link", onLink);
       window.removeEventListener("slash-command-emoji", onEmoji);
     };
-  }, [handleAddImage, handleAttachFile, handleAddLink, handleOpenEmojiPicker]);
+  }, [editor, handleAddImage, handleAttachFile, handleAddLink, handleOpenEmojiPicker]);
 
-  // Keyboard shortcut to add link (only when editor is focused)
+  // Keyboard shortcut to add link (only when this editor is focused)
   useEffect(() => {
+    if (!editor) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (document.querySelector("[data-shortcut-recording='true']")) return;
       if (matchesShortcut(e, getShortcut("addLink"))) {
-        // Only handle if we're in the editor
         const target = e.target as HTMLElement;
-        const isInEditor = target.closest(".ProseMirror");
-        if (isInEditor && editor) {
+        if (editor.view.dom.contains(target)) {
           e.preventDefault();
           handleAddLink();
         }
@@ -1995,6 +2041,7 @@ export function Editor({
 
   // Keyboard shortcut to open copy & export menu
   useEffect(() => {
+    if (isSplitPane) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (document.querySelector("[data-shortcut-recording='true']")) return;
       if (matchesShortcut(e, getShortcut("copyExport")) && currentNoteIdRef.current) {
@@ -2004,7 +2051,7 @@ export function Editor({
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [getShortcut]);
+  }, [getShortcut, isSplitPane]);
 
   // Open and focus editor search (supports repeated Find shortcut)
   const openEditorSearch = useCallback(() => {
@@ -2041,6 +2088,14 @@ export function Editor({
           return;
         }
 
+        // Scope Find shortcut to the focused pane when split view is open
+        const inSplitPane = Boolean(target.closest("[data-split-pane]"));
+        if (isSplitPane) {
+          if (!inSplitPane) return;
+        } else if (inSplitPane) {
+          return;
+        }
+
         // Open search for the editor
         e.preventDefault();
         if (openReplace) {
@@ -2051,7 +2106,7 @@ export function Editor({
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [editor, currentNote, openEditorSearch, getShortcut]);
+  }, [editor, currentNote, openEditorSearch, getShortcut, isSplitPane]);
 
   // Clear search on note switch
   useEffect(() => {
@@ -2071,6 +2126,7 @@ export function Editor({
 
   // Listen for external flush-editor-save requests (e.g. before AI Edit or Preview Save-to-Folder)
   useEffect(() => {
+    if (isSplitPane) return;
     const handler = (event: Event) => {
       const detail = (
         event as CustomEvent<{ resolve?: () => void }>
@@ -2081,7 +2137,7 @@ export function Editor({
     };
     window.addEventListener("flush-editor-save", handler);
     return () => window.removeEventListener("flush-editor-save", handler);
-  }, [flushPendingSave]);
+  }, [flushPendingSave, isSplitPane]);
 
   // Helper: sync TipTap from Source Mode before HTML/RichText/PDF export so exports never use stale content
   const syncEditorFromSourceIfNeeded = useCallback(() => {
@@ -2180,10 +2236,11 @@ export function Editor({
 
   // Listen for Cmd+P print shortcut
   useEffect(() => {
+    if (isSplitPane) return;
     const handler = () => handleDownloadPdf();
     window.addEventListener("print-note", handler);
     return () => window.removeEventListener("print-note", handler);
-  }, [handleDownloadPdf]);
+  }, [handleDownloadPdf, isSplitPane]);
 
   const handleDownloadHtml = useCallback(async () => {
     if (!editor || !currentNote) return;
@@ -2404,10 +2461,11 @@ export function Editor({
 
   // Listen for toggle-source-mode custom event (from App.tsx shortcut / command palette)
   useEffect(() => {
+    if (isSplitPane) return;
     const handler = () => toggleSourceMode();
     window.addEventListener("toggle-source-mode", handler);
     return () => window.removeEventListener("toggle-source-mode", handler);
-  }, [toggleSourceMode]);
+  }, [toggleSourceMode, isSplitPane]);
 
   // Auto-save in source mode with debounce
   const handleSourceChange = useCallback(
@@ -2686,12 +2744,12 @@ export function Editor({
     !isSpecialMode && Boolean(notesCtx) && settings?.foldersEnabled !== false;
 
   return (
-    <div className="flex-1 flex flex-col bg-bg overflow-hidden">
+    <div className="flex-1 min-w-0 flex flex-col bg-bg overflow-hidden">
       {/* Minimal quiet header with breadcrumb, word count, save status, and actions */}
       <div
         className={cn(
           "group/header relative h-11 shrink-0 flex items-center justify-between px-4 border-b border-border/60",
-          isMac && (focusMode || Boolean(previewMode)) && "pl-22",
+          isMac && !isSplitPane && (focusMode || Boolean(previewMode)) && "pl-22",
         )}
         data-tauri-drag-region
       >
@@ -2928,7 +2986,7 @@ export function Editor({
               </IconButton>
             </Tooltip>
           )}
-          {currentNote && (
+          {currentNote && !isSplitPane && !splitOpen && (
             <Tooltip
               content={
                 sourceMode
@@ -2951,6 +3009,18 @@ export function Editor({
                   <ListIcon className="w-4.25 h-4.25 stroke-[1.6]" />
                 </IconButton>
               </span>
+            </Tooltip>
+          )}
+          {!isSpecialMode && currentNote && onToggleSplit && (
+            <Tooltip content={splitOpen ? "Close split view" : "Open split view"}>
+              <IconButton
+                aria-label={splitOpen ? "Close split view" : "Open split view"}
+                aria-pressed={Boolean(splitOpen)}
+                onClick={onToggleSplit}
+                className={cn(splitOpen && "bg-bg-muted text-accent")}
+              >
+                <ColumnsIcon className="w-4.25 h-4.25 stroke-[1.6]" />
+              </IconButton>
             </Tooltip>
           )}
           {!isSpecialMode && currentNote && onToggleFocusMode && (
@@ -3066,6 +3136,13 @@ export function Editor({
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
+          {isSplitPane && onCloseSplit && (
+            <Tooltip content="Close split view">
+              <IconButton onClick={onCloseSplit} aria-label="Close split view">
+                <XIcon className="w-4.25 h-4.25 stroke-[1.7]" />
+              </IconButton>
+            </Tooltip>
+          )}
           {onSaveToFolder && (
             <Tooltip content="Save in Folder">
               <IconButton
@@ -3441,7 +3518,7 @@ export function Editor({
             )}
           </div>
         </div>
-        {tocOpen && !focusMode && !sourceMode && (
+        {tocOpen && !focusMode && !sourceMode && !isSplitPane && !splitOpen && (
           <TableOfContents
             editor={editor}
             scrollContainerRef={scrollContainerRef}

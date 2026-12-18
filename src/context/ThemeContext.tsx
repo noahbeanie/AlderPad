@@ -20,6 +20,7 @@ import {
 } from "../lib/shortcuts";
 import type {
   ThemeSettings,
+  NoteSortOrder,
   EditorFontSettings,
   FontFamily,
   TextDirection,
@@ -115,6 +116,10 @@ interface ThemeContextType {
   reloadSettings: () => Promise<void>;
   textDirection: TextDirection;
   setTextDirection: (dir: TextDirection) => void;
+  noteSortOrder: NoteSortOrder;
+  setNoteSortOrder: (order: NoteSortOrder) => void;
+  spellCheck: boolean;
+  setSpellCheck: (enabled: boolean) => void;
   editorWidth: EditorWidth;
   setEditorWidth: (width: EditorWidth) => void;
   interfaceZoom: number;
@@ -229,12 +234,24 @@ function isTextDirection(value: unknown): value is TextDirection {
   return value === "auto" || value === "ltr" || value === "rtl";
 }
 
+function isNoteSortOrder(value: unknown): value is NoteSortOrder {
+  return (
+    value === "custom" ||
+    value === "modified" ||
+    value === "title" ||
+    value === "created"
+  );
+}
+
 export function ThemeProvider({ children }: ThemeProviderProps) {
   const [theme, setThemeState] = useState<ThemeMode>("system");
   const [editorFontSettings, setEditorFontSettings] = useState<
     Required<EditorFontSettings>
   >(defaultEditorFontSettings);
   const [textDirection, setTextDirectionState] = useState<TextDirection>("auto");
+  const [noteSortOrder, setNoteSortOrderState] =
+    useState<NoteSortOrder>("custom");
+  const [spellCheck, setSpellCheckState] = useState<boolean>(true);
   const [editorWidth, setEditorWidthState] = useState<EditorWidth>("normal");
   const [interfaceZoom, setInterfaceZoomState] = useState(1.0);
   const [customEditorWidthPx, setCustomEditorWidthPxState] = useState<number>(
@@ -326,6 +343,12 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
       setCustomColorsLightState(settings.customColorsLight ?? {});
       setCustomColorsDarkState(settings.customColorsDark ?? {});
       setCustomShortcutsState(settings.customShortcuts ?? {});
+      setNoteSortOrderState(
+        isNoteSortOrder(settings.noteSortOrder)
+          ? settings.noteSortOrder
+          : "custom",
+      );
+      setSpellCheckState(settings.spellCheck !== false);
     } catch {
       // If settings can't be loaded, use defaults
     }
@@ -492,6 +515,28 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
       await updateSettings({ ...settings, textDirection: dir });
     } catch (error) {
       console.error("Failed to save text direction:", error);
+    }
+  }, []);
+
+  // Save and set sidebar note sort order
+  const setNoteSortOrder = useCallback(async (order: NoteSortOrder) => {
+    setNoteSortOrderState(order);
+    try {
+      const settings = await getSettings();
+      await updateSettings({ ...settings, noteSortOrder: order });
+    } catch (error) {
+      console.error("Failed to save note sort order:", error);
+    }
+  }, []);
+
+  // Save and set editor spellcheck preference
+  const setSpellCheck = useCallback(async (enabled: boolean) => {
+    setSpellCheckState(enabled);
+    try {
+      const settings = await getSettings();
+      await updateSettings({ ...settings, spellCheck: enabled });
+    } catch (error) {
+      console.error("Failed to save spellcheck setting:", error);
     }
   }, []);
 
@@ -743,6 +788,10 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
         reloadSettings,
         textDirection,
         setTextDirection,
+        noteSortOrder,
+        setNoteSortOrder,
+        spellCheck,
+        setSpellCheck,
         editorWidth,
         setEditorWidth,
         interfaceZoom,

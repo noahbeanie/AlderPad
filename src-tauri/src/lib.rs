@@ -24,6 +24,147 @@ pub struct NoteMetadata {
     pub title: String,
     pub preview: String,
     pub modified: i64,
+    #[serde(default)]
+    pub created: i64,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+fn file_created_secs(metadata: Option<&std::fs::Metadata>, fallback: i64) -> i64 {
+    metadata
+        .and_then(|m| m.created().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(fallback)
+}
+
+/// Extract normalized, deduplicated tags from YAML frontmatter (`tags:`) and inline `#tag` tokens.
+/// Skips fenced code blocks, inline code spans, headings (`# `), URLs (`https://...#anchor`),
+/// and hex colors (`#3d6347`) by requiring the first char after `#` to be an ASCII letter.
+fn extract_tags(content: &str) -> Vec<String> {
+    let mut tags: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let normalized = content.replace("\r\n", "\n");
+    let mut body = normalized.as_str();
+
+    // 1. Parse optional YAML frontmatter `tags:` (inline `[a, b]` or multiline `- a`)
+    if let Some(rest) = normalized.strip_prefix("---\n") {
+        if let Some(end_idx) = rest.find("\n---") {
+            let fm = &rest[..end_idx];
+            let mut in_tags_list = false;
+            for line in fm.lines() {
+                let trimmed = line.trim();
+                if let Some(after) = trimmed.strip_prefix("tags:") {
+                    let after = after.trim();
+                    if let Some(inner) = after.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+                        for part in inner.split(',') {
+                            let t = part.trim().trim_matches(|c| c == '"' || c == '\'' || c == '#').to_lowercase();
+                            if !t.is_empty() && t.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
+                                tags.insert(t);
+                            }
+                        }
+                        in_tags_list = false;
+                    } else if after.is_empty() {
+                        in_tags_list = true;
+                    } else {
+                        for part in after.split([',', ' ']) {
+                            let t = part.trim().trim_matches(|c| c == '"' || c == '\'' || c == '#').to_lowercase();
+                            if !t.is_empty() && t.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
+                                tags.insert(t);
+                            }
+                        }
+                        in_tags_list = false;
+                    }
+                } else if in_tags_list {
+                    if let Some(item) = trimmed.strip_prefix("- ") {
+                        let t = item.trim().trim_matches(|c| c == '"' || c == '\'' || c == '#').to_lowercase();
+                        if !t.is_empty() && t.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
+                            tags.insert(t);
+                        }
+                    } else if !trimmed.is_empty() {
+                        in_tags_list = false;
+                    }
+                }
+            }
+            let after_end = end_idx + 4;
+            body = rest[after_end..].strip_prefix('\n').unwrap_or(&rest[after_end..]);
+        }
+    }
+
+    // 2. Scan inline `#tag` tokens outside fenced code blocks and inline code spans
+    let mut in_fence = false;
+    let mut fence_char = '`';
+    let mut fence_len = 0usize;
+
+    for line in body.lines() {
+        let trimmed = line.trim_start();
+        if !in_fence {
+            if let Some(first) = trimmed.chars().next() {
+                if first == '`' || first == '~' {
+                    let count = trimmed.chars().take_while(|&c| c == first).count();
+                    if count >= 3 {
+                        in_fence = true;
+                        fence_char = first;
+                        fence_len = count;
+                        continue;
+                    }
+                }
+            }
+        } else {
+            let count = trimmed.chars().take_while(|&c| c == fence_char).count();
+            if count >= fence_len && trimmed[count..].trim().is_empty() {
+                in_fence = false;
+            }
+            continue;
+        }
+
+        // Skip ATX heading lines (so H1 titles / headings don't produce tags)
+        let hash_prefix = trimmed.bytes().take_while(|&b| b == b'#').count();
+        if (1..=6).contains(&hash_prefix)
+            && trimmed
+                .as_bytes()
+                .get(hash_prefix)
+                .is_none_or(|&b| b == b' ' || b == b'\t')
+        {
+            continue;
+        }
+
+        let bytes = line.as_bytes();
+        let mut i = 0usize;
+        let mut in_inline_code = false;
+        while i < bytes.len() {
+            if bytes[i] == b'`' {
+                in_inline_code = !in_inline_code;
+                i += 1;
+                continue;
+            }
+            if !in_inline_code && bytes[i] == b'#' {
+                let valid_boundary = i == 0
+                    || matches!(bytes[i - 1], b' ' | b'\t' | b'(' | b'[' | b',' | b';');
+                if valid_boundary && i + 1 < bytes.len() && bytes[i + 1].is_ascii_alphabetic() {
+                    let start = i + 1;
+                    let mut end = start;
+                    while end < bytes.len()
+                        && (bytes[end].is_ascii_alphanumeric()
+                            || matches!(bytes[end], b'-' | b'_' | b'/'))
+                    {
+                        end += 1;
+                    }
+                    let raw = line[start..end].trim_end_matches('/');
+                    let is_hex_color = matches!(raw.len(), 6 | 8)
+                        && raw.bytes().all(|b| b.is_ascii_hexdigit())
+                        && raw.bytes().any(|b| b.is_ascii_digit());
+                    if !raw.is_empty() && !is_hex_color {
+                        tags.insert(raw.to_lowercase());
+                    }
+                    i = end;
+                    continue;
+                }
+            }
+            i += 1;
+        }
+    }
+
+    tags.into_iter().collect()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -144,6 +285,10 @@ pub struct Settings {
     pub templates_seeded: Option<bool>,
     #[serde(rename = "starterNotesSeeded")]
     pub starter_notes_seeded: Option<bool>,
+    #[serde(rename = "noteSortOrder")]
+    pub note_sort_order: Option<String>,
+    #[serde(rename = "spellCheck")]
+    pub spell_check: Option<bool>,
 }
 
 // Search result
@@ -848,7 +993,7 @@ async fn list_notes(state: State<'_, AppState>) -> Result<Vec<NoteMetadata>, Str
     let path_clone = path.clone();
     let discovered = tokio::task::spawn_blocking(move || {
         use walkdir::WalkDir;
-        let mut results: Vec<(String, String, String, i64)> = Vec::new();
+        let mut results: Vec<(String, String, String, i64, i64, Vec<String>)> = Vec::new();
         for entry in WalkDir::new(&path_clone)
             .max_depth(10)
             .into_iter()
@@ -861,16 +1006,18 @@ async fn list_notes(state: State<'_, AppState>) -> Result<Vec<NoteMetadata>, Str
             }
             if let Some(id) = id_from_abs_path(&path_clone, file_path, &ignored_dirs) {
                 if let Ok(content) = std::fs::read_to_string(file_path) {
-                    let modified = entry
-                        .metadata()
-                        .ok()
+                    let meta = entry.metadata().ok();
+                    let modified = meta
+                        .as_ref()
                         .and_then(|m| m.modified().ok())
                         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                         .map(|d| d.as_secs() as i64)
                         .unwrap_or(0);
+                    let created = file_created_secs(meta.as_ref(), modified);
                     let title = extract_title(&content);
                     let preview = generate_preview(&content);
-                    results.push((id, title, preview, modified));
+                    let tags = extract_tags(&content);
+                    results.push((id, title, preview, modified, created, tags));
                 }
             }
         }
@@ -881,11 +1028,13 @@ async fn list_notes(state: State<'_, AppState>) -> Result<Vec<NoteMetadata>, Str
 
     let mut notes: Vec<NoteMetadata> = discovered
         .into_iter()
-        .map(|(id, title, preview, modified)| NoteMetadata {
+        .map(|(id, title, preview, modified, created, tags)| NoteMetadata {
             id,
             title,
             preview,
             modified,
+            created,
+            tags,
         })
         .collect();
 
@@ -1407,8 +1556,10 @@ async fn restore_trashed_note(
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
+    let created = file_created_secs(Some(&metadata), modified);
     let title = extract_title(&content);
     let preview = generate_preview(&content);
+    let tags = extract_tags(&content);
 
     {
         let mut cache = state.notes_cache.write().expect("cache write lock");
@@ -1419,6 +1570,8 @@ async fn restore_trashed_note(
                 title: title.clone(),
                 preview,
                 modified,
+                created,
+                tags,
             },
         );
     }
@@ -1603,8 +1756,10 @@ async fn open_or_create_daily_note(
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
+    let created_ts = file_created_secs(Some(&metadata), modified);
     let title = extract_title(&content);
     let preview = generate_preview(&content);
+    let tags = extract_tags(&content);
 
     if created {
         {
@@ -1616,6 +1771,8 @@ async fn open_or_create_daily_note(
                     title: title.clone(),
                     preview,
                     modified,
+                    created: created_ts,
+                    tags,
                 },
             );
         }
@@ -2583,6 +2740,8 @@ async fn import_file_to_folder(
         title: extracted_title,
         preview,
         modified,
+        created: modified,
+        tags: extract_tags(&content),
     };
 
     // Update notes cache so fallback search sees the imported note immediately
@@ -4724,5 +4883,46 @@ mod tests {
         assert!(!existing_dir.join("Welcome to AlderPad.md").exists());
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn extract_tags_handles_frontmatter_inline_and_exclusions() {
+        let doc = "\
+---
+title: Plan
+tags: [Work, q1-launch]
+---
+
+# Heading #NotATag
+
+Check #Roadmap, #work/backend, and #Work (duplicate).
+Skip colors like #ff8800, numbers like #123, and URLs like https://example.com/#section.
+Also skip `#inline-code` and fenced blocks:
+
+```rust
+let s = \"#fenced-tag\";
+```
+
+And indented/trailing (#alpha_1).
+";
+        let tags = extract_tags(doc);
+        assert_eq!(
+            tags,
+            vec!["alpha_1", "q1-launch", "roadmap", "work", "work/backend"]
+        );
+
+        let multiline_fm = "\
+---
+tags:
+  - Personal
+  - \"Reading List\"
+  - #ideas
+---
+Plain body.
+";
+        assert_eq!(
+            extract_tags(multiline_fm),
+            vec!["ideas", "personal", "reading list"]
+        );
     }
 }

@@ -3,8 +3,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { useNotes } from "../../context/NotesContext";
+import { useTheme } from "../../context/ThemeContext";
 import { ListItem } from "../ui";
 import { cleanTitle, getErrorMessage, joinNotePath } from "../../lib/utils";
+import { sortNotesByOrder } from "../../lib/folderTree";
 import * as notesService from "../../services/notes";
 import { FolderTreeView } from "./FolderTreeView";
 import { FolderNameDialog } from "./FolderNameDialog";
@@ -12,6 +14,7 @@ import {
   PinIcon,
   PencilIcon,
   CopyIcon,
+  ColumnsIcon,
   ExternalLinkIcon,
   TrashIcon,
 } from "../icons";
@@ -229,6 +232,17 @@ const NoteItemWithMenu = memo(function NoteItemWithMenu({
           </ContextMenu.Item>
           <ContextMenu.Item
             className={menuItemClass}
+            onSelect={() =>
+              window.dispatchEvent(
+                new CustomEvent("open-split-note", { detail: id }),
+              )
+            }
+          >
+            <ColumnsIcon className="w-4 h-4 stroke-[1.6]" />
+            Open to the Side
+          </ContextMenu.Item>
+          <ContextMenu.Item
+            className={menuItemClass}
             onSelect={handleOpenInNewWindow}
           >
             <ExternalLinkIcon className="w-4 h-4 stroke-[1.6]" />
@@ -288,6 +302,7 @@ export function NoteList({
     notesFolder,
   } = useNotes();
 
+  const { noteSortOrder } = useTheme();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [noteToRename, setNoteToRename] = useState<string | null>(null);
@@ -360,8 +375,8 @@ export function NoteList({
         modified: r.modified,
       }));
     }
-    return notes;
-  }, [searchQuery, searchResults, notes]);
+    return sortNotesByOrder(notes, undefined, noteSortOrder);
+  }, [searchQuery, searchResults, notes, noteSortOrder]);
 
   // Listen for focus request from editor (Escape) or sidebar search input (ArrowDown)
   useEffect(() => {

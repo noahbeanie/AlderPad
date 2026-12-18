@@ -1,6 +1,6 @@
 [package]
 name = "alderpad"
-version = "0.1.10"
+version = "0.2.0"
 description = "A fast, lightweight desktop notes app"
 license = "MIT"
 repository = "https://github.com/noahbeanie/AlderPad"

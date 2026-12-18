@@ -1,4 +1,5 @@
-import type { NoteMetadata, FolderNode } from "../types/note";
+import type { NoteMetadata, FolderNode, NoteSortOrder } from "../types/note";
+import { cleanTitle } from "./utils";
 
 export interface FolderTreeData {
   rootNotes: NoteMetadata[];
@@ -8,7 +9,31 @@ export interface FolderTreeData {
 export function sortNotesByOrder(
   notes: NoteMetadata[],
   customOrder?: string[],
+  sortOrder: NoteSortOrder = "custom",
 ): NoteMetadata[] {
+  if (sortOrder === "modified") {
+    return [...notes].sort(
+      (a, b) =>
+        b.modified - a.modified ||
+        cleanTitle(a.title).localeCompare(cleanTitle(b.title), undefined, {
+          sensitivity: "base",
+        }),
+    );
+  }
+  if (sortOrder === "title") {
+    return [...notes].sort((a, b) =>
+      cleanTitle(a.title).localeCompare(cleanTitle(b.title), undefined, {
+        sensitivity: "base",
+      }),
+    );
+  }
+  if (sortOrder === "created") {
+    return [...notes].sort(
+      (a, b) =>
+        (b.created ?? b.modified) - (a.created ?? a.modified) ||
+        b.modified - a.modified,
+    );
+  }
   if (!customOrder || customOrder.length === 0) {
     return [...notes].sort((a, b) => b.modified - a.modified);
   }
@@ -52,6 +77,7 @@ export function buildFolderTree(
   knownFolders?: string[],
   noteOrder?: Record<string, string[]>,
   folderOrder?: Record<string, string[]>,
+  sortOrder: NoteSortOrder = "custom",
 ): FolderTreeData {
   const rootNotes: NoteMetadata[] = [];
   const folderMap = new Map<string, FolderNode>();
@@ -99,10 +125,12 @@ export function buildFolderTree(
     const pinnedInFolder = sortNotesByOrder(
       node.notes.filter((n) => pinnedIds.has(n.id)),
       noteOrder?.[node.path],
+      sortOrder,
     );
     const unpinnedInFolder = sortNotesByOrder(
       node.notes.filter((n) => !pinnedIds.has(n.id)),
       noteOrder?.[node.path],
+      sortOrder,
     );
     node.notes = [...pinnedInFolder, ...unpinnedInFolder];
     node.children.forEach(sortNode);
@@ -114,7 +142,7 @@ export function buildFolderTree(
   );
   topLevelFolders.forEach(sortNode);
 
-  const sortedRootNotes = sortNotesByOrder(rootNotes, noteOrder?.[""]);
+  const sortedRootNotes = sortNotesByOrder(rootNotes, noteOrder?.[""], sortOrder);
 
   return { rootNotes: sortedRootNotes, folders: topLevelFolders };
 }
