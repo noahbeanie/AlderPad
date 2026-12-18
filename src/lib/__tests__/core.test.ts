@@ -25,6 +25,12 @@ import {
   computeTaskReorderTransaction,
 } from "../../components/editor/SortableTaskItem";
 import { parseChangelog } from "../changelog";
+import {
+  parseWikilink,
+  resolveWikilink,
+  replaceNoteHeading,
+} from "../wikilinks";
+import type { NoteMetadata } from "../../types/note";
 
 describe("cleanTitle", () => {
   it("strips markdown syntax and invisible whitespace", () => {
@@ -255,5 +261,71 @@ describe("parseChangelog", () => {
         body: "- Added remove buttons.",
       },
     ]);
+  });
+});
+
+describe("wikilink parsing & resolution", () => {
+  const sampleNotes: NoteMetadata[] = [
+    {
+      id: "Welcome to AlderPad",
+      title: "Welcome to AlderPad",
+      preview: "",
+      modified: 1,
+    },
+    {
+      id: "Getting Started/Editor & Formatting",
+      title: "Editor & Formatting",
+      preview: "",
+      modified: 2,
+    },
+    {
+      id: "Meetings/1-1 with Maya",
+      title: "1-1 with Maya",
+      preview: "",
+      modified: 3,
+    },
+  ];
+
+  it("parses folder paths, aliases, and headings into clean display labels", () => {
+    expect(parseWikilink("Getting Started/Editor & Formatting")).toMatchObject({
+      target: "Getting Started/Editor & Formatting",
+      display: "Editor & Formatting",
+    });
+    expect(parseWikilink("Meetings/1-1 with Maya|Maya")).toMatchObject({
+      target: "Meetings/1-1 with Maya",
+      alias: "Maya",
+      display: "Maya",
+    });
+    expect(parseWikilink("Welcome to AlderPad#Try These First")).toMatchObject({
+      target: "Welcome to AlderPad",
+      heading: "Try These First",
+      display: "Welcome to AlderPad › Try These First",
+    });
+  });
+
+  it("resolves folder-qualified, aliased, and bare wikilinks", () => {
+    expect(
+      resolveWikilink("Getting Started/Editor & Formatting", sampleNotes).note
+        ?.id,
+    ).toBe("Getting Started/Editor & Formatting");
+    expect(
+      resolveWikilink("Meetings/1-1 with Maya|Maya", sampleNotes).note?.id,
+    ).toBe("Meetings/1-1 with Maya");
+    expect(resolveWikilink("1-1 with Maya", sampleNotes).note?.id).toBe(
+      "Meetings/1-1 with Maya",
+    );
+    expect(resolveWikilink("Other/1-1 with Maya", sampleNotes).note).toBeNull();
+  });
+
+  it("replaces or prepends the first H1 heading while preserving frontmatter", () => {
+    expect(replaceNoteHeading("# Old Title\n\nBody", "New Title")).toBe(
+      "# New Title\n\nBody",
+    );
+    expect(
+      replaceNoteHeading("---\ntags: [work]\n---\n\n# Old\nText", "Renamed"),
+    ).toBe("---\ntags: [work]\n---\n\n# Renamed\nText");
+    expect(replaceNoteHeading("Just a paragraph", "Added Title")).toBe(
+      "# Added Title\n\nJust a paragraph",
+    );
   });
 });

@@ -133,6 +133,7 @@ interface FileItemProps {
   onPin: (id: string) => Promise<void>;
   onUnpin: (id: string) => Promise<void>;
   onDuplicate: (id: string) => Promise<void>;
+  onRename: (id: string, currentTitle: string) => void;
   onDelete: (id: string) => void;
   onMoveToParent?: (id: string, targetFolder: string) => void;
   focusedItemKey?: string | null;
@@ -153,6 +154,7 @@ const FileItem = memo(function FileItem({
   onPin,
   onUnpin,
   onDuplicate,
+  onRename,
   onDelete,
   onMoveToParent,
   focusedItemKey,
@@ -405,6 +407,13 @@ const FileItem = memo(function FileItem({
                   </DropdownMenu.Item>
                   <DropdownMenu.Item
                     className={menuItemClass}
+                    onSelect={() => onRename(note.id, cleanTitle(note.title))}
+                  >
+                    <PencilIcon className="w-3.75 h-3.75 stroke-[1.6]" />
+                    Rename
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    className={menuItemClass}
                     onSelect={() =>
                       void onDuplicate(note.id).catch((err) =>
                         toast.error(
@@ -435,7 +444,7 @@ const FileItem = memo(function FileItem({
                     onSelect={handleCopyFilepath}
                   >
                     <CopyIcon className="w-3.75 h-3.75 stroke-[1.6]" />
-                    Copy Filepath
+                    Copy Path
                   </DropdownMenu.Item>
                   {noteParentFolder && onMoveToParent && (
                     <>
@@ -476,6 +485,13 @@ const FileItem = memo(function FileItem({
           </ContextMenu.Item>
           <ContextMenu.Item
             className={menuItemClass}
+            onSelect={() => onRename(note.id, cleanTitle(note.title))}
+          >
+            <PencilIcon className="w-3.75 h-3.75 stroke-[1.6]" />
+            Rename
+          </ContextMenu.Item>
+          <ContextMenu.Item
+            className={menuItemClass}
             onSelect={() =>
               void onDuplicate(note.id).catch((err) =>
                 toast.error(`Failed to duplicate: ${err?.message || err}`),
@@ -504,7 +520,7 @@ const FileItem = memo(function FileItem({
             onSelect={handleCopyFilepath}
           >
             <CopyIcon className="w-3.75 h-3.75 stroke-[1.6]" />
-            Copy Filepath
+            Copy Path
           </ContextMenu.Item>
           {noteParentFolder && onMoveToParent && (
             <>
@@ -552,6 +568,7 @@ interface FolderItemProps {
   onPinNote: (id: string) => Promise<void>;
   onUnpinNote: (id: string) => Promise<void>;
   onDuplicateNote: (id: string) => Promise<void>;
+  onRenameNote: (id: string, currentTitle: string) => void;
   onDeleteNote: (id: string) => void;
   onMoveNoteToParent: (id: string, targetFolder: string) => void;
   onMoveFolderToParent: (path: string, targetParent: string) => void;
@@ -577,6 +594,7 @@ const FolderItemComponent = memo(function FolderItem({
   onPinNote,
   onUnpinNote,
   onDuplicateNote,
+  onRenameNote,
   onDeleteNote,
   onMoveNoteToParent,
   onMoveFolderToParent,
@@ -835,6 +853,7 @@ const FolderItemComponent = memo(function FolderItem({
                       onPinNote={onPinNote}
                       onUnpinNote={onUnpinNote}
                       onDuplicateNote={onDuplicateNote}
+                      onRenameNote={onRenameNote}
                       onDeleteNote={onDeleteNote}
                       onMoveNoteToParent={onMoveNoteToParent}
                       onMoveFolderToParent={onMoveFolderToParent}
@@ -862,6 +881,7 @@ const FolderItemComponent = memo(function FolderItem({
                     onPin={onPinNote}
                     onUnpin={onUnpinNote}
                     onDuplicate={onDuplicateNote}
+                    onRename={onRenameNote}
                     onDelete={onDeleteNote}
                     onMoveToParent={onMoveNoteToParent}
                     focusedItemKey={focusedItemKey}
@@ -892,6 +912,7 @@ const FolderItemComponent = memo(function FolderItem({
                     onPin={onPinNote}
                     onUnpin={onUnpinNote}
                     onDuplicate={onDuplicateNote}
+                    onRename={onRenameNote}
                     onDelete={onDeleteNote}
                     onMoveToParent={onMoveNoteToParent}
                     focusedItemKey={focusedItemKey}
@@ -992,6 +1013,7 @@ export function FolderTreeView({
     pinNote,
     unpinNote,
     duplicateNote,
+    renameNote,
     deleteNote,
     moveNote,
     moveFolder,
@@ -1009,6 +1031,9 @@ export function FolderTreeView({
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [folderToRename, setFolderToRename] = useState<string | null>(null);
   const [renameDefaultValue, setRenameDefaultValue] = useState("");
+  const [renameNoteDialogOpen, setRenameNoteDialogOpen] = useState(false);
+  const [noteToRename, setNoteToRename] = useState<string | null>(null);
+  const [renameNoteDefaultValue, setRenameNoteDefaultValue] = useState("");
   const [subfolderDialogOpen, setSubfolderDialogOpen] = useState(false);
   const [subfolderParent, setSubfolderParent] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
@@ -1171,6 +1196,30 @@ export function FolderTreeView({
       }
     }
   }, [folderToDelete, deleteFolder, isDeleting]);
+
+  const handleRenameNote = useCallback(
+    (noteId: string, currentTitle: string) => {
+      setNoteToRename(noteId);
+      setRenameNoteDefaultValue(currentTitle);
+      setRenameNoteDialogOpen(true);
+    },
+    [],
+  );
+
+  const handleRenameNoteConfirm = useCallback(
+    async (newTitle: string) => {
+      if (!noteToRename) return;
+      try {
+        await renameNote(noteToRename, newTitle);
+        setNoteToRename(null);
+        setRenameNoteDialogOpen(false);
+      } catch (error) {
+        console.error("Failed to rename note:", error);
+        toast.error(getErrorMessage(error, "Failed to rename note"));
+      }
+    },
+    [noteToRename, renameNote],
+  );
 
   const handleDeleteNote = useCallback(
     (noteId: string) => {
@@ -1498,6 +1547,7 @@ export function FolderTreeView({
                       onPin={pinNote}
                       onUnpin={unpinNote}
                       onDuplicate={duplicateNote}
+                      onRename={handleRenameNote}
                       onDelete={handleDeleteNote}
                       onMoveToParent={moveNote}
                       focusedItemKey={focusedItemKey}
@@ -1560,6 +1610,7 @@ export function FolderTreeView({
                       onPinNote={pinNote}
                       onUnpinNote={unpinNote}
                       onDuplicateNote={duplicateNote}
+                      onRenameNote={handleRenameNote}
                       onDeleteNote={handleDeleteNote}
                       onMoveNoteToParent={moveNote}
                       onMoveFolderToParent={moveFolder}
@@ -1628,6 +1679,7 @@ export function FolderTreeView({
                         onPin={pinNote}
                         onUnpin={unpinNote}
                         onDuplicate={duplicateNote}
+                        onRename={handleRenameNote}
                         onDelete={handleDeleteNote}
                         focusedItemKey={focusedItemKey}
                         nowMs={nowMs}
@@ -1681,6 +1733,19 @@ export function FolderTreeView({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Rename note dialog */}
+      <FolderNameDialog
+        open={renameNoteDialogOpen}
+        onOpenChange={setRenameNoteDialogOpen}
+        onConfirm={handleRenameNoteConfirm}
+        title="Rename Note"
+        description="Enter a new title for this note"
+        confirmLabel="Rename"
+        defaultValue={renameNoteDefaultValue}
+        placeholder="Note title"
+        itemLabel="Note title"
+      />
 
       {/* Rename folder dialog */}
       <FolderNameDialog

@@ -47,7 +47,7 @@ Grab the installer for your OS from the **[Releases page](https://github.com/noa
   *First launch note: because releases aren't Apple-notarized yet, run `xattr -cr /Applications/AlderPad.app` once in Terminal if macOS blocks it.*
 - **Windows** — Download and run the `.exe` installer (Windows 10/11).
   *If SmartScreen prompts on first run, click **More info → Run anyway**.*
-- **Linux** — Download the `.AppImage` (make executable and run on any distro) or the `.deb` package for Ubuntu/Debian (`sudo apt install ./AlderPad_*.deb`).
+- **Linux** — Download the `.AppImage` (make executable and run on any distro), `.deb` for Ubuntu/Debian (`sudo apt install ./AlderPad_*.deb`), or `.rpm` for Fedora/RHEL (`sudo dnf install ./AlderPad-*.rpm`).
 
 Once installed, AlderPad quietly checks for new versions and supports 1-click **Update & Restart** right from the sidebar or **Settings → About**.
 

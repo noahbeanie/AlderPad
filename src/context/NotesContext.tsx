@@ -14,6 +14,7 @@ import type { Note, NoteMetadata } from "../types/note";
 import * as notesService from "../services/notes";
 import type { SearchResult } from "../services/notes";
 import { cleanTitle } from "../lib/utils";
+import { replaceNoteHeading } from "../lib/wikilinks";
 import { formatToday } from "../lib/templates";
 
 // Separate contexts to prevent unnecessary re-renders
@@ -48,6 +49,7 @@ interface NotesActionsContextValue {
   deleteNote: (id: string) => Promise<void>;
   restoreTrashedNote: (trashId: string, restorePin?: boolean) => Promise<void>;
   duplicateNote: (id: string) => Promise<void>;
+  renameNote: (id: string, newTitle: string) => Promise<void>;
   refreshNotes: () => Promise<void>;
   reloadCurrentNote: () => Promise<void>;
   setNotesFolder: (path: string) => Promise<void>;
@@ -627,6 +629,21 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     [refreshNotes, prependNoteToOrder, persistLastNoteId, markRecentlySaved]
   );
 
+  const renameNote = useCallback(
+    async (id: string, newTitle: string) => {
+      const trimmed = newTitle.trim();
+      if (!trimmed) return;
+      const existing = await notesService.readNote(id);
+      const updatedContent = replaceNoteHeading(existing.content, trimmed);
+      if (updatedContent === existing.content) return;
+      await saveNote(updatedContent, id);
+      if (selectedNoteIdRef.current === id) {
+        setReloadVersion((v) => v + 1);
+      }
+    },
+    [saveNote]
+  );
+
   const pinNote = useCallback(
     async (id: string) => {
       try {
@@ -985,6 +1002,25 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       setNotesFolderState(resolvedPath);
       notesFolderRef.current = resolvedPath;
       setSettingsRevision((v) => v + 1);
+      // Load notes and auto-open the last viewed note (or the Welcome note on a fresh folder)
+      const notesList = await notesService.listNotes();
+      setNotes(notesList);
+      try {
+        const lastId = localStorage.getItem(`alderpad:lastNote:${resolvedPath}`);
+        const initialId =
+          lastId && notesList.some((n) => n.id === lastId)
+            ? lastId
+            : notesList.some((n) => n.id === "Welcome to AlderPad")
+              ? "Welcome to AlderPad"
+              : null;
+        if (initialId) {
+          const initialNote = await notesService.readNote(initialId);
+          setSelectedNoteId(initialId);
+          setCurrentNote(initialNote);
+        }
+      } catch {
+        // Ignore auto-open failure
+      }
       // Start file watcher after setting folder (non-fatal on network mounts)
       await notesService.startFileWatcher().catch(() => {});
     } catch (err) {
@@ -1088,12 +1124,18 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         if (folder) {
           const notesList = await notesService.listNotes();
           setNotes(notesList);
-          // Reopen the exact note the user was last working on
+          // Reopen the exact note the user was last working on (or the Welcome note on first launch)
           try {
             const lastId = localStorage.getItem(`alderpad:lastNote:${folder}`);
-            if (lastId && notesList.some((n) => n.id === lastId)) {
-              const lastNote = await notesService.readNote(lastId);
-              setSelectedNoteId(lastId);
+            const initialId =
+              lastId && notesList.some((n) => n.id === lastId)
+                ? lastId
+                : !lastId && notesList.some((n) => n.id === "Welcome to AlderPad")
+                  ? "Welcome to AlderPad"
+                  : null;
+            if (initialId) {
+              const lastNote = await notesService.readNote(initialId);
+              setSelectedNoteId(initialId);
               setCurrentNote(lastNote);
             }
           } catch {
@@ -1277,6 +1319,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       deleteNote,
       restoreTrashedNote,
       duplicateNote,
+      renameNote,
       refreshNotes,
       reloadCurrentNote,
       setNotesFolder,
@@ -1309,6 +1352,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       deleteNote,
       restoreTrashedNote,
       duplicateNote,
+      renameNote,
       refreshNotes,
       reloadCurrentNote,
       setNotesFolder,

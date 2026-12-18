@@ -600,6 +600,7 @@ function AppContent() {
                 onToggleSidebar={toggleSidebar}
                 sidebarVisible={sidebarVisible}
                 focusMode={focusMode}
+                onToggleFocusMode={toggleFocusMode}
                 templateMode={templateModeData}
                 onEditorReady={(editor) => {
                   editorRef.current = editor;

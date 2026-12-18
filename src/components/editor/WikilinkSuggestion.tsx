@@ -4,6 +4,7 @@ import { ReactRenderer } from "@tiptap/react";
 import Suggestion, { exitSuggestion } from "@tiptap/suggestion";
 import tippy, { type Instance as TippyInstance } from "tippy.js";
 import type { NoteMetadata } from "../../types/note";
+import { cleanTitle } from "../../lib/utils";
 import type { WikilinkStorage } from "./Wikilink";
 import {
   WikilinkSuggestionList,
@@ -40,18 +41,34 @@ export const WikilinkSuggestion = Extension.create({
           if (!notes) return [];
           const q = query.toLowerCase();
           return notes
-            .filter((note) => note.title.toLowerCase().includes(q))
+            .filter(
+              (note) =>
+                note.title.toLowerCase().includes(q) ||
+                note.id.toLowerCase().includes(q),
+            )
             .slice(0, 10);
         },
 
         command: ({ editor, range, props: note }) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const allNotes =
+            (
+              (editor.storage as any).wikilink as WikilinkStorage | undefined
+            )?.notes ?? [];
+          const cleaned = cleanTitle(note.title).trim();
+          const hasDuplicateTitle =
+            allNotes.filter(
+              (n) =>
+                cleanTitle(n.title).trim().toLowerCase() ===
+                cleaned.toLowerCase(),
+            ).length > 1;
           editor
             .chain()
             .focus()
             .deleteRange(range)
             .insertContent({
               type: "wikilink",
-              attrs: { noteTitle: note.title },
+              attrs: { noteTitle: hasDuplicateTitle ? note.id : cleaned || note.id },
             })
             .run();
         },

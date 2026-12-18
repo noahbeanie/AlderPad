@@ -72,6 +72,7 @@ import { TableControls } from "./TableControls";
 import { TableOfContents } from "./TableOfContents";
 import { BacklinksPanel } from "./BacklinksPanel";
 import { cn, cleanTitle, slugifyHeading } from "../../lib/utils";
+import { resolveWikilink } from "../../lib/wikilinks";
 import { plainTextFromMarkdown } from "../../lib/plainText";
 import { Button, IconButton, Tooltip } from "../ui";
 import { FolderNameDialog } from "../notes/FolderNameDialog";
@@ -101,6 +102,7 @@ import {
   CheckIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
+  ZenIcon,
 } from "../icons";
 
 function formatDateTime(timestamp: number): string {
@@ -223,6 +225,7 @@ interface EditorProps {
   onToggleSidebar?: () => void;
   sidebarVisible?: boolean;
   focusMode?: boolean;
+  onToggleFocusMode?: () => void;
   previewMode?: PreviewModeData;
   templateMode?: TemplateModeData;
   onEditorReady?: (editor: TiptapEditor | null) => void;
@@ -287,6 +290,7 @@ export function Editor({
   onToggleSidebar: _onToggleSidebar,
   sidebarVisible,
   focusMode,
+  onToggleFocusMode,
   onEditorReady,
   previewMode,
   templateMode,
@@ -789,7 +793,13 @@ export function Editor({
         defaultLanguage: null,
       }),
       Placeholder.configure({
-        placeholder: "Start writing, or type / for blocks...",
+        showOnlyCurrent: true,
+        placeholder: ({ node }) => {
+          if (node.type.name === "heading" && node.attrs.level === 1) {
+            return "Untitled";
+          }
+          return "Type / for blocks…";
+        },
       }),
       Link.configure({
         openOnClick: false,
@@ -1283,36 +1293,58 @@ export function Editor({
         const noteTitle = wikilinkEl.getAttribute("data-note-title");
         const currentNotes = notesRef.current;
         if (noteTitle && currentNotes) {
-          const lower = noteTitle.toLowerCase();
-          const note = currentNotes.find(
-            (n) =>
-              n.title.toLowerCase() === lower ||
-              cleanTitle(n.title).toLowerCase() === lower,
-          );
+          const { parsed, note } = resolveWikilink(noteTitle, currentNotes);
           if (note) {
-            notesCtxRef.current?.selectNote(note.id);
-          } else {
+            void notesCtxRef.current?.selectNote(note.id);
+          } else if (parsed.heading && !parsed.target) {
+            const targetSlug = slugifyHeading(parsed.heading);
+            if (targetSlug) {
+              const headings = editor.view.dom.querySelectorAll(
+                "h1, h2, h3, h4, h5, h6",
+              );
+              for (const h of headings) {
+                if (slugifyHeading(h.textContent ?? "") === targetSlug) {
+                  h.scrollIntoView({ behavior: "smooth", block: "start" });
+                  break;
+                }
+              }
+            }
+          } else if (parsed.target) {
             const createLinkedNote = () => {
-              const currentId = currentNoteIdRef.current;
-              const lastSlash = currentId?.lastIndexOf("/") ?? -1;
-              const parentFolder =
-                lastSlash > 0 ? currentId!.substring(0, lastSlash) : undefined;
-              // Never nest regular linked notes inside the Daily folder
-              const folder =
-                parentFolder &&
-                parentFolder.toLowerCase() !== "daily" &&
-                !parentFolder.toLowerCase().startsWith("daily/")
-                  ? parentFolder
-                  : undefined;
+              const cleanTarget = parsed.target
+                .replace(/^\/+|\/+$/g, "")
+                .replace(/\.md$/i, "");
+              const targetSlash = cleanTarget.lastIndexOf("/");
+              const explicitFolder =
+                targetSlash > 0 ? cleanTarget.slice(0, targetSlash) : undefined;
+              const leafTitle =
+                targetSlash > 0
+                  ? cleanTarget.slice(targetSlash + 1)
+                  : cleanTarget;
+
+              let folder = explicitFolder;
+              if (!folder) {
+                const currentId = currentNoteIdRef.current;
+                const lastSlash = currentId?.lastIndexOf("/") ?? -1;
+                const parentFolder =
+                  lastSlash > 0 ? currentId!.substring(0, lastSlash) : undefined;
+                // Never nest regular linked notes inside the Daily folder
+                folder =
+                  parentFolder &&
+                  parentFolder.toLowerCase() !== "daily" &&
+                  !parentFolder.toLowerCase().startsWith("daily/")
+                    ? parentFolder
+                    : undefined;
+              }
               void notesCtxRef.current?.createNoteWithContent(
-                `# ${noteTitle}\n\n`,
+                `# ${leafTitle}\n\n`,
                 folder,
               );
             };
             if (e.metaKey || e.ctrlKey) {
               createLinkedNote();
             } else {
-              toast(`"${noteTitle}" doesn't exist yet`, {
+              toast(`"${parsed.display}" doesn't exist yet`, {
                 action: {
                   label: "Create Note",
                   onClick: createLinkedNote,
@@ -2625,11 +2657,26 @@ export function Editor({
       {/* Minimal quiet header with breadcrumb, word count, save status, and actions */}
       <div
         className={cn(
-          "h-11 shrink-0 flex items-center justify-between px-4 border-b border-border/60",
+          "group/header relative h-11 shrink-0 flex items-center justify-between px-4 border-b border-border/60",
           isMac && (focusMode || Boolean(previewMode)) && "pl-22",
         )}
         data-tauri-drag-region
       >
+        {focusMode && onToggleFocusMode && (
+          <Tooltip
+            content={`Exit focus mode (${getShortcutLabel("focusMode")})`}
+          >
+            <button
+              type="button"
+              onClick={onToggleFocusMode}
+              aria-label="Exit focus mode"
+              className="titlebar-no-drag absolute right-4 top-1/2 -translate-y-1/2 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-text-muted hover:text-text bg-bg-secondary/90 hover:bg-bg-muted border border-border/70 opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+            >
+              <ZenIcon className="w-3.5 h-3.5 stroke-[1.6]" />
+              Exit focus
+            </button>
+          </Tooltip>
+        )}
         <div
           className={`titlebar-no-drag flex items-center gap-2 min-w-0 transition-opacity duration-400 ${needsSidebarDelay ? "delay-200" : ""} ${focusMode ? "opacity-0 pointer-events-none" : "opacity-100"}`}
         >
@@ -2865,6 +2912,18 @@ export function Editor({
                 )}
               >
                 <ListIcon className="w-4.25 h-4.25 stroke-[1.6]" />
+              </IconButton>
+            </Tooltip>
+          )}
+          {!isSpecialMode && currentNote && onToggleFocusMode && (
+            <Tooltip content={`Focus mode (${getShortcutLabel("focusMode")})`}>
+              <IconButton
+                aria-label="Enter focus mode"
+                aria-pressed={Boolean(focusMode)}
+                onClick={onToggleFocusMode}
+                className={cn(focusMode && "bg-bg-muted text-accent")}
+              >
+                <ZenIcon className="w-4.25 h-4.25 stroke-[1.6]" />
               </IconButton>
             </Tooltip>
           )}

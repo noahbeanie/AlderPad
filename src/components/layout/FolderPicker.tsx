@@ -1,17 +1,35 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import { useNotes } from "../../context/NotesContext";
 import { useTheme } from "../../context/ThemeContext";
 import { Button } from "../ui";
-import { SpinnerIcon } from "../icons";
+import { FolderIcon, SpinnerIcon } from "../icons";
 import { isMac } from "../../lib/platform";
 import { getErrorMessage } from "../../lib/utils";
+
+function formatShortFolderPath(fullPath: string): string {
+  const normalized = fullPath.replace(/\\/g, "/");
+  const match = normalized.match(/\/(?:home|Users)\/[^/]+\/(.+)$/);
+  if (match) return `~/${match[1]}`;
+  const winMatch = fullPath.match(/^[A-Za-z]:\\Users\\[^\\]+\\(.+)$/);
+  if (winMatch) return winMatch[1];
+  return fullPath;
+}
 
 export function FolderPicker() {
   const { setNotesFolder } = useNotes();
   const { reloadSettings } = useTheme();
   const [isConnecting, setIsConnecting] = useState(false);
+  const [defaultFolder, setDefaultFolder] = useState<string | null>(null);
+
+  useEffect(() => {
+    invoke<string>("get_default_notes_folder")
+      .then((path) => {
+        if (path && typeof path === "string") setDefaultFolder(path);
+      })
+      .catch(() => {});
+  }, []);
 
   const applyFolder = async (path: string) => {
     setIsConnecting(true);
@@ -63,34 +81,74 @@ export function FolderPicker() {
             AlderPad
           </h1>
           <p
-            className="text-sm text-text-muted mb-6 animate-fade-in-up"
+            className="text-sm text-text-muted mb-2 animate-fade-in-up"
             style={{ animationDelay: "100ms" }}
           >
-            Pick a folder to store your notes.
+            Choose where to keep your notes.
+          </p>
+          <p
+            className="text-xs text-text-muted/80 mb-6 animate-fade-in-up"
+            style={{ animationDelay: "100ms" }}
+          >
+            Existing files are never overwritten. Sample notes are only added to
+            an empty folder.
           </p>
           <div
-            className="animate-fade-in-up"
+            className="flex flex-col items-center gap-2.5 animate-fade-in-up"
             style={{ animationDelay: "200ms" }}
           >
-            <Button
-              variant="primary"
-              onClick={handleSelectFolder}
-              size="xl"
-              disabled={isConnecting}
-              className="gap-2"
-            >
-              {isConnecting && (
-                <SpinnerIcon className="w-4 h-4 stroke-[1.8] animate-spin" />
-              )}
-              {isConnecting ? "Opening folder…" : "Select Folder"}
-            </Button>
+            {defaultFolder ? (
+              <>
+                <Button
+                  variant="primary"
+                  onClick={() => void applyFolder(defaultFolder)}
+                  size="xl"
+                  disabled={isConnecting}
+                  className="gap-2"
+                >
+                  {isConnecting ? (
+                    <SpinnerIcon className="w-4 h-4 stroke-[1.8] animate-spin" />
+                  ) : (
+                    <FolderIcon className="w-4 h-4 stroke-[1.7]" />
+                  )}
+                  {isConnecting
+                    ? "Opening folder…"
+                    : "Use Default Folder"}
+                </Button>
+                <span className="text-[11px] font-mono text-text-muted/75">
+                  {formatShortFolderPath(defaultFolder)}
+                </span>
+                <Button
+                  variant="ghost"
+                  onClick={handleSelectFolder}
+                  size="sm"
+                  disabled={isConnecting}
+                  className="mt-1 text-text-muted hover:text-text"
+                >
+                  Choose another folder…
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="primary"
+                onClick={handleSelectFolder}
+                size="xl"
+                disabled={isConnecting}
+                className="gap-2"
+              >
+                {isConnecting && (
+                  <SpinnerIcon className="w-4 h-4 stroke-[1.8] animate-spin" />
+                )}
+                {isConnecting ? "Opening folder…" : "Select Folder"}
+              </Button>
+            )}
           </div>
 
           <p
             className="mt-4 text-xs text-text-muted/60 animate-fade-in-up"
             style={{ animationDelay: "300ms" }}
           >
-            Change anytime in Settings
+            Change anytime in Settings → General
           </p>
         </div>
       </div>

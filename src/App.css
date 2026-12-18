@@ -336,10 +336,11 @@ html.dark {
   scroll-margin-top: 1.5rem;
 }
 
-/* TipTap empty-editor placeholder */
-.ProseMirror p.is-editor-empty:first-child::before {
+/* TipTap placeholder on the focused empty top-level paragraph or H1 title */
+.ProseMirror > p.is-empty::before,
+.ProseMirror > h1.is-empty::before {
   content: attr(data-placeholder);
-  color: color-mix(in srgb, var(--color-text-muted) 72%, transparent);
+  color: color-mix(in srgb, var(--color-text-muted) 65%, transparent);
   pointer-events: none;
   float: left;
   height: 0;

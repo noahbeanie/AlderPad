@@ -19,22 +19,24 @@ interface FolderNameDialogProps {
   description?: string;
   confirmLabel?: string;
   defaultValue?: string;
+  placeholder?: string;
+  itemLabel?: string;
 }
 
-function validateFolderName(raw: string): string | null {
+function validateFolderName(raw: string, label: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   if (trimmed === "." || trimmed === ".." || trimmed.includes("..")) {
-    return 'Folder name cannot contain ".." or be "."';
+    return `${label} cannot contain ".." or be "."`;
   }
   if (/[/\\]/.test(trimmed)) {
-    return 'Folder name cannot contain "/" or "\\"';
+    return `${label} cannot contain "/" or "\\"`;
   }
   if (/[<>:"|?*\x00-\x1f]/.test(trimmed)) {
-    return "Folder name contains invalid characters";
+    return `${label} contains invalid characters`;
   }
   if (trimmed.startsWith(".")) {
-    return "Folder name cannot start with a dot";
+    return `${label} cannot start with a dot`;
   }
   return null;
 }
@@ -47,6 +49,8 @@ export function FolderNameDialog({
   description = "Enter a name for your new folder",
   confirmLabel = "Create",
   defaultValue = "",
+  placeholder = "Folder name",
+  itemLabel = "Folder name",
 }: FolderNameDialogProps) {
   const [name, setName] = useState(defaultValue);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -66,19 +70,19 @@ export function FolderNameDialog({
     return () => window.clearTimeout(timer);
   }, [open, defaultValue]);
 
-  const validationError = validateFolderName(name);
+  const validationError = validateFolderName(name, itemLabel);
   const canConfirm = Boolean(name.trim()) && !validationError && !isSubmitting;
 
   const handleConfirm = useCallback(async () => {
     const trimmed = name.trim();
-    if (!trimmed || validateFolderName(trimmed) || isSubmitting) return;
+    if (!trimmed || validateFolderName(trimmed, itemLabel) || isSubmitting) return;
     setIsSubmitting(true);
     try {
       await onConfirm(trimmed);
     } finally {
       setIsSubmitting(false);
     }
-  }, [name, onConfirm, isSubmitting]);
+  }, [name, itemLabel, onConfirm, isSubmitting]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -106,7 +110,7 @@ export function FolderNameDialog({
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Folder name"
+            placeholder={placeholder}
             className="mt-1"
             aria-invalid={Boolean(validationError)}
           />

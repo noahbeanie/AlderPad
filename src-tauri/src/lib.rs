@@ -784,6 +784,16 @@ fn initialize_notes_folder(app: &AppHandle, path_buf: &PathBuf, state: &AppState
 // TAURI COMMANDS
 
 #[tauri::command]
+fn get_default_notes_folder(app: AppHandle) -> Result<String, String> {
+    let base = app
+        .path()
+        .document_dir()
+        .or_else(|_| app.path().home_dir())
+        .map_err(|e| format!("Could not resolve default folder: {}", e))?;
+    Ok(base.join("AlderPad").to_string_lossy().into_owned())
+}
+
+#[tauri::command]
 fn get_notes_folder(state: State<AppState>) -> Option<String> {
     state
         .app_config
@@ -3807,6 +3817,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            get_default_notes_folder,
             get_notes_folder,
             set_notes_folder,
             list_notes,
@@ -4141,10 +4152,10 @@ const STARTER_NOTES: &[(&str, &str)] = &[
         "Welcome to AlderPad.md",
         r#"# Welcome to AlderPad
 
-AlderPad is a fast, lightweight desktop notes app. Every note you write is saved as a plain `.md` file right inside your chosen folder — no lock-in, no accounts, and no proprietary database.
+AlderPad is a fast, lightweight desktop notes app. Every note you write is saved as a standard `.md` file right inside your chosen folder — no lock-in, no accounts, and no proprietary database.
 
 > [!TIP]
-> Feel free to edit or delete these starter notes whenever you're ready. Deleted notes move to **Settings → Folder → Recently Deleted** with instant Undo.
+> Feel free to edit or delete these starter notes whenever you're ready. Deleted notes move to **Settings → Storage → Recently Deleted** with instant Undo.
 
 ## Try These First
 
@@ -4223,6 +4234,7 @@ AlderPad organizes your sidebar into three clean sections: **Pinned**, **Folders
 - **Reorder anything:** Drag notes within a list, drag pinned notes, or drag folders into any order you prefer.
 - **Move between folders:** Drag any note (including pinned notes) directly onto a folder or subfolder — hover briefly over a collapsed folder to auto-expand it.
 - **Pin from anywhere:** Pinning a note inside a folder adds a quick shortcut at the top under **Pinned** with a quiet folder badge while keeping it visible inside its folder.
+- **Rename notes:** Edit a note's top heading or pick **Rename** from its `...` / right-click menu.
 - **Automatic wikilink updates:** Renaming or moving a note automatically updates `[[wikilinks]]` pointing to it across your entire folder.
 
 ## Reusable Templates
@@ -4233,7 +4245,7 @@ Click the `⌄` arrow next to **New note** to start from a template or choose **
 
 - Click **Search** in the sidebar for instant full-text search across titles, folders, and body snippets without hiding your sidebar.
 - Open **Settings → Shortcuts** to view or rebind any keyboard shortcut to your liking.
-- Use **Focus Mode** for distraction-free writing, or open any note in a separate window from its `...` menu.
+- Click the **Focus Mode** button in the top-right header (or press `Ctrl+Shift+Enter` / `⌘⇧↵`) for distraction-free writing, or open any note in a separate window from its `...` menu.
 
 Back to [[Welcome to AlderPad]].
 "#,

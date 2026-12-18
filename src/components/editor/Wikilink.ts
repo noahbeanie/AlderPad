@@ -7,7 +7,7 @@ import {
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { NoteMetadata } from "../../types/note";
-import { cleanTitle } from "../../lib/utils";
+import { parseWikilink, resolveWikilink } from "../../lib/wikilinks";
 
 export interface WikilinkStorage {
   notes: NoteMetadata[];
@@ -38,13 +38,15 @@ export const Wikilink = Node.create<object, WikilinkStorage>({
   },
 
   renderHTML({ node }) {
+    const raw = String(node.attrs.noteTitle ?? "");
+    const { display } = parseWikilink(raw);
     return [
       "span",
       {
         "data-wikilink": "",
-        "data-note-title": node.attrs.noteTitle,
+        "data-note-title": raw,
       },
-      node.attrs.noteTitle ?? "",
+      display,
     ];
   },
 
@@ -79,26 +81,21 @@ export const Wikilink = Node.create<object, WikilinkStorage>({
         props: {
           decorations(state) {
             const notes = getNotes();
-            const existingTitles = new Set(
-              notes.flatMap((n) => [
-                n.title.toLowerCase(),
-                cleanTitle(n.title).toLowerCase(),
-              ]),
-            );
 
             const decorations: Decoration[] = [];
             state.doc.descendants((node, pos) => {
               if (node.type.name === "wikilink") {
                 const rawTitle = String(node.attrs.noteTitle || "").trim();
-                const exists =
-                  rawTitle.length > 0 &&
-                  existingTitles.has(rawTitle.toLowerCase());
+                const { parsed, note } = resolveWikilink(rawTitle, notes);
+                const exists = note !== null;
                 decorations.push(
                   Decoration.node(pos, pos + node.nodeSize, {
                     "data-wikilink-unresolved": exists ? "false" : "true",
                     title: exists
-                      ? `Open "${rawTitle}"`
-                      : `"${rawTitle}" doesn't exist yet — click to create`,
+                      ? note.id.includes("/")
+                        ? `Open "${parsed.display}" (${note.id})`
+                        : `Open "${parsed.display}"`
+                      : `"${parsed.display}" doesn't exist yet — click to create`,
                   }),
                 );
               }

@@ -7,8 +7,10 @@ import { ListItem } from "../ui";
 import { cleanTitle, getErrorMessage } from "../../lib/utils";
 import * as notesService from "../../services/notes";
 import { FolderTreeView } from "./FolderTreeView";
+import { FolderNameDialog } from "./FolderNameDialog";
 import {
   PinIcon,
+  PencilIcon,
   CopyIcon,
   ExternalLinkIcon,
   TrashIcon,
@@ -127,6 +129,7 @@ interface NoteItemWithMenuProps {
   onPin: (id: string) => Promise<void>;
   onUnpin: (id: string) => Promise<void>;
   onDuplicate: (id: string) => void;
+  onRename: (id: string, currentTitle: string) => void;
   onDelete: (id: string) => void;
   onRefreshSettings: () => Promise<void> | void;
 }
@@ -142,6 +145,7 @@ const NoteItemWithMenu = memo(function NoteItemWithMenu({
   onPin,
   onUnpin,
   onDuplicate,
+  onRename,
   onDelete,
   onRefreshSettings,
 }: NoteItemWithMenuProps) {
@@ -206,6 +210,13 @@ const NoteItemWithMenu = memo(function NoteItemWithMenu({
           </ContextMenu.Item>
           <ContextMenu.Item
             className={menuItemClass}
+            onSelect={() => onRename(id, cleanTitle(title))}
+          >
+            <PencilIcon className="w-4 h-4 stroke-[1.6]" />
+            Rename
+          </ContextMenu.Item>
+          <ContextMenu.Item
+            className={menuItemClass}
             onSelect={() => onDuplicate(id)}
           >
             <CopyIcon className="w-4 h-4 stroke-[1.6]" />
@@ -223,7 +234,7 @@ const NoteItemWithMenu = memo(function NoteItemWithMenu({
             onSelect={handleCopyFilepath}
           >
             <CopyIcon className="w-4 h-4 stroke-[1.6]" />
-            Copy Filepath
+            Copy Path
           </ContextMenu.Item>
           <ContextMenu.Separator className={menuSeparatorClass} />
           <ContextMenu.Item
@@ -261,6 +272,7 @@ export function NoteList({
     selectNote,
     deleteNote,
     duplicateNote,
+    renameNote,
     pinNote,
     unpinNote,
     isLoading,
@@ -272,7 +284,34 @@ export function NoteList({
   } = useNotes();
 
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [renameDialogOpen, setRenameDialogOpen] = useState(false);
+  const [noteToRename, setNoteToRename] = useState<string | null>(null);
+  const [renameDefaultValue, setRenameDefaultValue] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const handleRenameNote = useCallback(
+    (noteId: string, currentTitle: string) => {
+      setNoteToRename(noteId);
+      setRenameDefaultValue(currentTitle);
+      setRenameDialogOpen(true);
+    },
+    [],
+  );
+
+  const handleRenameNoteConfirm = useCallback(
+    async (newTitle: string) => {
+      if (!noteToRename) return;
+      try {
+        await renameNote(noteToRename, newTitle);
+        setNoteToRename(null);
+        setRenameDialogOpen(false);
+      } catch (error) {
+        console.error("Failed to rename note:", error);
+        toast.error(getErrorMessage(error, "Failed to rename note"));
+      }
+    },
+    [noteToRename, renameNote],
+  );
 
   // Load settings only when folder or settingsRevision changes (avoids disk/NAS reads on every autosave)
   useEffect(() => {
@@ -401,10 +440,22 @@ export function NoteList({
           onPin={pinNote}
           onUnpin={unpinNote}
           onDuplicate={duplicateNote}
+          onRename={handleRenameNote}
           onDelete={handleDeleteNote}
           onRefreshSettings={refreshSettings}
         />
       ))}
+      <FolderNameDialog
+        open={renameDialogOpen}
+        onOpenChange={setRenameDialogOpen}
+        onConfirm={handleRenameNoteConfirm}
+        title="Rename Note"
+        description="Enter a new title for this note"
+        confirmLabel="Rename"
+        defaultValue={renameDefaultValue}
+        placeholder="Note title"
+        itemLabel="Note title"
+      />
     </div>
   );
 }

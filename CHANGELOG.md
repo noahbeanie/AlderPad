@@ -2,6 +2,14 @@
 
 All notable changes to AlderPad are documented in this file.
 
+## [0.1.9] - 2026-12-18
+
+- **Fixed folder-qualified & aliased `[[wikilinks]]`:** Links like `[[Getting Started/Editor & Formatting]]`, `[[Meetings/1-1 with Maya|Maya]]`, and `[[Note#Section]]` now resolve properly and display clean labels instead of raw folder paths or `|alias` syntax. Clicking an unresolved folder-qualified link creates the new note inside that folder, and autocomplete searches both titles and folder paths (automatically using the folder path when two notes share a title).
+- **Smoother first launch:** Added a one-click **Use Default Folder** option (`Documents/AlderPad`) alongside **Choose another folder…**, with clear reassurance that existing files are never overwritten and sample notes are only added to empty folders. Fresh folders now automatically open **Welcome to AlderPad** instead of a blank screen.
+- **Explicit Rename action:** Added **Rename** to every note's `...` and right-click menu (and in flat list mode), updating the note's top heading, filename, pins, history, and incoming wikilinks automatically.
+- **Focus Mode & `/` discoverability:** Added a **Focus Mode** button to the top-right editor header plus a subtle hover-to-reveal **Exit focus** button while active, and enabled a `Type / for blocks…` placeholder on the focused empty line (and `Untitled` on an empty top heading).
+- **Updated starter notes & README:** Fixed the stale `Settings → Folder → Recently Deleted` reference to `Settings → Storage → Recently Deleted`, documented renaming and Focus Mode shortcuts, shortened `Copy Filepath` to `Copy Path`, and added `.rpm` install instructions for Linux.
+
 ## [0.1.8] - 2026-12-18
 
 - **Settings overhaul:** Rebuilt **Settings** with refreshed card and row styling, segmented controls for font family and text direction, joined steppers for font size and line height, clickable zoom reset, exact pixel hints for page width, accurate light/dark/system theme previews, and a compact live preview placed directly above typography controls.
