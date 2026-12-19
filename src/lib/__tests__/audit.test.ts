@@ -24,6 +24,7 @@ import {
 import { plainTextFromMarkdown } from "../plainText";
 import { getTemplatePreview } from "../templates";
 import { parseChangelog } from "../changelog";
+import { createSaveQueue } from "../saveQueue";
 import type { NoteMetadata } from "../../types/note";
 
 describe("Audit RED/GREEN regression tests", () => {
@@ -275,5 +276,37 @@ describe("Audit RED/GREEN regression tests", () => {
     expect(savedContent).not.toContain("# yaml comment (Copy)");
     expect(savedContent).not.toContain("# install step (Copy)");
     vi.doUnmock("@tauri-apps/api/core");
+  });
+
+  it("saveQueue serializes overlapping saves and follows renames with fresh mtime", async () => {
+    const queue = createSaveQueue();
+    const events: string[] = [];
+    let currentMtime = 1000;
+
+    const save1 = queue.enqueue("Work/Draft", async (resolvedId) => {
+      events.push(`start1:${resolvedId}@${currentMtime}`);
+      await new Promise((r) => setTimeout(r, 25));
+      currentMtime = 1002;
+      events.push(`end1:Work/Final@${currentMtime}`);
+      return { result: "Work/Final", nextId: "Work/Final" };
+    });
+
+    const save2 = queue.enqueue("Work/Draft", async (resolvedId) => {
+      events.push(`start2:${resolvedId}@${currentMtime}`);
+      await new Promise((r) => setTimeout(r, 5));
+      currentMtime = 1003;
+      events.push(`end2:${resolvedId}@${currentMtime}`);
+      return { result: resolvedId, nextId: resolvedId };
+    });
+
+    const [r1, r2] = await Promise.all([save1, save2]);
+    expect(r1).toBe("Work/Final");
+    expect(r2).toBe("Work/Final");
+    expect(events).toEqual([
+      "start1:Work/Draft@1000",
+      "end1:Work/Final@1002",
+      "start2:Work/Final@1002",
+      "end2:Work/Final@1003",
+    ]);
   });
 });

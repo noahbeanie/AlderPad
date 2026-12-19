@@ -2,6 +2,12 @@
 
 All notable changes to AlderPad are documented in this file.
 
+## [0.2.2] - 2026-12-18
+
+- **Fixed duplicate daily notes when editing or updating mid-edit:** Serialized note saves in both the frontend (`createSaveQueue`) and Rust backend (`save_lock`) so overlapping autosaves or flushes never race to create `-1.md` or spurious `(Conflict ...).md` duplicates.
+- **Anchored daily note filenames:** Canonical ISO daily notes (`Daily/YYYY-MM-DD.md` or root `YYYY-MM-DD.md`) now keep their date filename even when you customize the `# Heading` or use a custom `Daily.md` template, so clicking **Today** always reopens the same note instead of creating a duplicate.
+- **Safer mid-edit updates & Windows renames:** In-app updates now flush both pending and in-flight editor saves before downloading/installing and before relaunching, daily note creation writes atomically, and normal note renames retry removing the old file briefly to handle transient Windows AV/sync locks.
+
 ## [0.2.1] - 2026-12-18
 
 - **Fixed macOS release bundling:** Only exports Apple code-signing environment variables when secrets are configured, preventing unsigned macOS builds from failing during `security import`.

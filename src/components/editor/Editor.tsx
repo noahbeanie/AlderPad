@@ -630,15 +630,28 @@ export function Editor({
     [],
   );
 
+  // Track in-flight save promise so flushPendingSave waits for already-started saves too
+  const inFlightSaveRef = useRef<Promise<void> | null>(null);
+
   // Immediate save function (used for flushing)
   const saveImmediately = useCallback(
     async (noteId: string, content: string) => {
       setIsSaving(true);
+      const task = (async () => {
+        try {
+          lastSaveRef.current = { noteId, content };
+          await saveNote(content, noteId);
+        } finally {
+          setIsSaving(false);
+        }
+      })();
+      inFlightSaveRef.current = task;
       try {
-        lastSaveRef.current = { noteId, content };
-        await saveNote(content, noteId);
+        await task;
       } finally {
-        setIsSaving(false);
+        if (inFlightSaveRef.current === task) {
+          inFlightSaveRef.current = null;
+        }
       }
     },
     [saveNote],
@@ -667,6 +680,12 @@ export function Editor({
       needsSaveRef.current = false;
       const markdown = getMarkdown(editorRef.current);
       await saveImmediately(loadedNoteIdRef.current, markdown);
+      return;
+    }
+
+    // If an earlier autosave is still writing to disk, wait for it to finish
+    if (inFlightSaveRef.current) {
+      await inFlightSaveRef.current;
     }
   }, [saveImmediately, getMarkdown]);
 

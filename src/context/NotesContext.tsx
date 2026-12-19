@@ -14,6 +14,7 @@ import type { Note, NoteMetadata } from "../types/note";
 import * as notesService from "../services/notes";
 import type { SearchResult } from "../services/notes";
 import { cleanTitle, flushAllEditors, getErrorMessage } from "../lib/utils";
+import { createSaveQueue } from "../lib/saveQueue";
 import { replaceNoteHeading } from "../lib/wikilinks";
 import { formatToday } from "../lib/templates";
 
@@ -149,6 +150,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   }, []);
   // Track pending refresh timeout to debounce refreshes during rapid saves
   const refreshTimeoutRef = useRef<number | null>(null);
+  // Per-session serialized save queue (prevents overlapping saves from duplicating or conflicting)
+  const saveQueueRef = useRef(createSaveQueue());
   // Ref to access selectedNoteId in file watcher without re-registering listener
   const selectedNoteIdRef = useRef<string | null>(null);
   selectedNoteIdRef.current = selectedNoteId;
@@ -257,10 +260,11 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     syncHistoryFlags();
   }, [selectedNoteId, syncHistoryFlags]);
 
-  // Reset history when switching notes folders
+  // Reset history and save rename map when switching notes folders
   useEffect(() => {
     historyRef.current = [];
     historyIndexRef.current = -1;
+    saveQueueRef.current.reset();
     setCanGoBack(false);
     setCanGoForward(false);
   }, [notesFolder]);
@@ -406,99 +410,103 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
   const saveNote = useCallback(
     async (content: string, noteId?: string): Promise<Note | null> => {
-      // Use provided noteId (for flush saves) or fall back to latest currentNoteRef.id
-      const liveCurrent = currentNoteRef.current;
-      const savingNoteId = noteId || liveCurrent?.id;
-      if (!savingNoteId) return null;
-      let updatedId: string | null = null;
+      const requestedId = noteId || currentNoteRef.current?.id;
+      if (!requestedId) return null;
 
-      try {
-        // Mark this note as recently saved to ignore file-change events from our own save
-        markRecentlySaved(savingNoteId);
+      return saveQueueRef.current.enqueue(requestedId, async (savingNoteId) => {
+        let updatedId: string | null = null;
 
-        const expectedModified =
-          liveCurrent?.id === savingNoteId ? liveCurrent.modified : undefined;
-        const updated = await notesService.saveNote(
-          savingNoteId,
-          content,
-          expectedModified,
-        );
-        updatedId = updated.id;
-        // Refresh TTL after async save finishes (protects slow SMB/kio-fuse mounts)
-        markRecentlySaved(savingNoteId);
-        markRecentlySaved(updated.id);
+        try {
+          // Mark this note as recently saved to ignore file-change events from our own save
+          markRecentlySaved(savingNoteId);
 
-        // Update active note state immediately before settings transfer so UI never points at a deleted ID
-        if (selectedNoteIdRef.current === savingNoteId) {
-          selectedNoteIdRef.current = updated.id;
-          currentNoteRef.current = updated;
-          setHasExternalChanges(false);
-          setCurrentNote(updated);
-          setSelectedNoteId(updated.id);
-          persistLastNoteId(updated.id);
-        }
-
-        // If the note was renamed (ID changed), remap history, search results, pin & order
-        if (updated.id !== savingNoteId) {
-          remapHistoryId(savingNoteId, updated.id);
-          setSearchResults((prev) =>
-            prev.map((r) =>
-              r.id === savingNoteId
-                ? { ...r, id: updated.id, title: updated.title, modified: updated.modified }
-                : r,
-            ),
+          // Read the latest currentNoteRef *inside* the serialized queue so overlapping saves
+          // always see the updated `modified` timestamp from the previous save.
+          const liveCurrent = currentNoteRef.current;
+          const expectedModified =
+            liveCurrent?.id === savingNoteId ? liveCurrent.modified : undefined;
+          const updated = await notesService.saveNote(
+            savingNoteId,
+            content,
+            expectedModified,
           );
+          updatedId = updated.id;
+          // Refresh TTL after async save finishes (protects slow SMB/kio-fuse mounts)
+          markRecentlySaved(savingNoteId);
+          markRecentlySaved(updated.id);
 
-          try {
-            const lastSlash = savingNoteId.lastIndexOf("/");
-            const folderKey = lastSlash > 0 ? savingNoteId.substring(0, lastSlash) : "";
-            let changed = false;
-            await notesService.patchSettings((currentSettings) => {
-              const pinnedIds = currentSettings.pinnedNoteIds || [];
-              const hasPin = pinnedIds.includes(savingNoteId);
-              const folderOrder = currentSettings.noteOrder?.[folderKey];
-              const hasOrder = !!folderOrder?.includes(savingNoteId);
-              if (!hasPin && !hasOrder) return currentSettings;
-              changed = true;
-              return {
-                ...currentSettings,
-                ...(hasPin
-                  ? {
-                      pinnedNoteIds: pinnedIds.map((id) =>
-                        id === savingNoteId ? updated.id : id,
-                      ),
-                    }
-                  : {}),
-                ...(hasOrder && folderOrder
-                  ? {
-                      noteOrder: {
-                        ...currentSettings.noteOrder,
-                        [folderKey]: folderOrder.map((id) =>
+          // Update active note state immediately before settings transfer so UI never points at a deleted ID
+          if (selectedNoteIdRef.current === savingNoteId) {
+            selectedNoteIdRef.current = updated.id;
+            currentNoteRef.current = updated;
+            setHasExternalChanges(false);
+            setCurrentNote(updated);
+            setSelectedNoteId(updated.id);
+            persistLastNoteId(updated.id);
+          }
+
+          // If the note was renamed (ID changed), remap history, search results, pin & order
+          if (updated.id !== savingNoteId) {
+            remapHistoryId(savingNoteId, updated.id);
+            setSearchResults((prev) =>
+              prev.map((r) =>
+                r.id === savingNoteId
+                  ? { ...r, id: updated.id, title: updated.title, modified: updated.modified }
+                  : r,
+              ),
+            );
+
+            try {
+              const lastSlash = savingNoteId.lastIndexOf("/");
+              const folderKey = lastSlash > 0 ? savingNoteId.substring(0, lastSlash) : "";
+              let changed = false;
+              await notesService.patchSettings((currentSettings) => {
+                const pinnedIds = currentSettings.pinnedNoteIds || [];
+                const hasPin = pinnedIds.includes(savingNoteId);
+                const folderOrder = currentSettings.noteOrder?.[folderKey];
+                const hasOrder = !!folderOrder?.includes(savingNoteId);
+                if (!hasPin && !hasOrder) return currentSettings;
+                changed = true;
+                return {
+                  ...currentSettings,
+                  ...(hasPin
+                    ? {
+                        pinnedNoteIds: pinnedIds.map((id) =>
                           id === savingNoteId ? updated.id : id,
                         ),
-                      },
-                    }
-                  : {}),
-              };
-            });
-            if (changed) {
-              setSettingsRevision((v) => v + 1);
+                      }
+                    : {}),
+                  ...(hasOrder && folderOrder
+                    ? {
+                        noteOrder: {
+                          ...currentSettings.noteOrder,
+                          [folderKey]: folderOrder.map((id) =>
+                            id === savingNoteId ? updated.id : id,
+                          ),
+                        },
+                      }
+                    : {}),
+                };
+              });
+              if (changed) {
+                setSettingsRevision((v) => v + 1);
+              }
+            } catch (settingsErr) {
+              console.error("Failed to transfer pin/order on rename:", settingsErr);
             }
-          } catch (settingsErr) {
-            console.error("Failed to transfer pin/order on rename:", settingsErr);
           }
-        }
 
-        // Schedule refresh with debounce - avoids blocking typing during rapid saves
-        scheduleRefresh();
-        return updated;
-      } catch (err) {
-        setError(getErrorMessage(err, "Failed to save note"));
-        // Clean up immediately on error to avoid leaving stale entries
-        recentlySavedRef.current.delete(savingNoteId);
-        if (updatedId) recentlySavedRef.current.delete(updatedId);
-        return null;
-      }
+          // Schedule refresh with debounce - avoids blocking typing during rapid saves
+          scheduleRefresh();
+          return { result: updated, nextId: updated.id };
+        } catch (err) {
+          setError(getErrorMessage(err, "Failed to save note"));
+          // Clean up immediately on error to avoid leaving stale entries
+          recentlySavedRef.current.delete(savingNoteId);
+          if (updatedId) recentlySavedRef.current.delete(updatedId);
+          return { result: null };
+        }
+      });
     },
     [scheduleRefresh, persistLastNoteId, markRecentlySaved, remapHistoryId]
   );

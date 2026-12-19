@@ -437,6 +437,7 @@ pub struct AppState {
     pub file_watcher: Mutex<Option<FileWatcherState>>,
     pub search_index: Mutex<Option<SearchIndex>>,
     pub debounce_map: Arc<Mutex<HashMap<PathBuf, Instant>>>,
+    pub save_lock: tokio::sync::Mutex<()>,
 }
 
 impl Default for AppState {
@@ -448,6 +449,111 @@ impl Default for AppState {
             file_watcher: Mutex::new(None),
             search_index: Mutex::new(None),
             debounce_map: Arc::new(Mutex::new(HashMap::new())),
+            save_lock: tokio::sync::Mutex::new(()),
+        }
+    }
+}
+
+/// Returns true when `id` is a canonical ISO daily note (`Daily/YYYY-MM-DD` or root `YYYY-MM-DD`).
+/// Daily notes stay pinned to their date filename even when their H1 heading is customized or
+/// generated from a custom `templates/Daily.md`, so clicking "Today" never creates duplicates.
+fn is_iso_daily_note_id(id: &str) -> bool {
+    let leaf = if let Some((folder, rest)) = id.split_once('/') {
+        if !folder.eq_ignore_ascii_case("daily") || rest.contains('/') {
+            return false;
+        }
+        rest
+    } else {
+        id
+    };
+
+    let bytes = leaf.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return false;
+    }
+    if !bytes[0..4].iter().all(|b| b.is_ascii_digit())
+        || !bytes[5..7].iter().all(|b| b.is_ascii_digit())
+        || !bytes[8..10].iter().all(|b| b.is_ascii_digit())
+    {
+        return false;
+    }
+    let month: u32 = leaf[5..7].parse().unwrap_or(0);
+    let day: u32 = leaf[8..10].parse().unwrap_or(0);
+    (1..=12).contains(&month) && (1..=31).contains(&day)
+}
+
+/// Determine the target `(final_id, file_path, old_id_and_path)` for `save_note`.
+fn resolve_save_target_id(
+    folder_path: &Path,
+    id: Option<String>,
+    sanitized_leaf: &str,
+) -> Result<(String, PathBuf, Option<(String, PathBuf)>), String> {
+    if let Some(existing_id) = id {
+        let old_file_path = abs_path_from_id(folder_path, &existing_id)?;
+
+        // Keep canonical ISO daily notes anchored to their YYYY-MM-DD filename
+        if is_iso_daily_note_id(&existing_id) {
+            return Ok((existing_id, old_file_path, None));
+        }
+
+        // Preserve directory prefix for notes in subfolders
+        let (dir_prefix, desired_id) = if let Some(pos) = existing_id.rfind('/') {
+            let prefix = &existing_id[..pos];
+            (Some(prefix.to_string()), format!("{}/{}", prefix, sanitized_leaf))
+        } else {
+            (None, sanitized_leaf.to_string())
+        };
+
+        if existing_id != desired_id {
+            let mut new_id = desired_id.clone();
+            let mut counter = 1;
+
+            // Allow case-only renames only when both paths refer to the same filesystem entry (macOS/Windows)
+            while new_id != existing_id
+                && abs_path_from_id(folder_path, &new_id)
+                    .map(|p| p.exists() && !is_same_filesystem_entry(&old_file_path, &p))
+                    .unwrap_or(false)
+            {
+                new_id = if let Some(ref prefix) = dir_prefix {
+                    format!("{}/{}-{}", prefix, sanitized_leaf, counter)
+                } else {
+                    format!("{}-{}", sanitized_leaf, counter)
+                };
+                counter += 1;
+            }
+
+            let new_file_path = abs_path_from_id(folder_path, &new_id)?;
+            Ok((new_id, new_file_path, Some((existing_id, old_file_path))))
+        } else {
+            Ok((existing_id, old_file_path, None))
+        }
+    } else {
+        // New notes go in root
+        let mut new_id = sanitized_leaf.to_string();
+        let mut counter = 1;
+
+        while abs_path_from_id(folder_path, &new_id)
+            .map(|p| p.exists())
+            .unwrap_or(false)
+        {
+            new_id = format!("{}-{}", sanitized_leaf, counter);
+            counter += 1;
+        }
+
+        let new_file_path = abs_path_from_id(folder_path, &new_id)?;
+        Ok((new_id, new_file_path, None))
+    }
+}
+
+async fn remove_file_with_retry(path: &Path) {
+    for attempt in 0..4u64 {
+        match fs::remove_file(path).await {
+            Ok(()) => return,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+            Err(_) if attempt < 3 => {
+                tokio::time::sleep(Duration::from_millis(40 * (attempt + 1))).await;
+            }
+            Err(_) => return,
         }
     }
 }
@@ -1398,6 +1504,10 @@ async fn save_note(
     };
     let folder_path = PathBuf::from(&folder);
 
+    // Serialize saves across the vault so overlapping autosaves / flushes never race
+    // on rename (`Note.md` + `Note-1.md`) or trigger false conflict copies against our own save.
+    let _save_guard = state.save_lock.lock().await;
+
     // External-edit conflict backup protection (multi-device / NAS safety):
     // If the file on disk was modified externally after we loaded it and has different content,
     // preserve the external version as a timestamped Conflict copy before saving our edits.
@@ -1458,57 +1568,9 @@ async fn save_note(
     let title = extract_title(&content);
     let sanitized_leaf = sanitize_filename(&title);
 
-    // Determine the file ID and path, handling renames
-    let (final_id, file_path, old_id) = if let Some(existing_id) = id {
-        // Preserve directory prefix for notes in subfolders
-        let (dir_prefix, desired_id) = if let Some(pos) = existing_id.rfind('/') {
-            let prefix = &existing_id[..pos];
-            (Some(prefix.to_string()), format!("{}/{}", prefix, sanitized_leaf))
-        } else {
-            (None, sanitized_leaf.clone())
-        };
-
-        let old_file_path = abs_path_from_id(&folder_path, &existing_id)?;
-
-        if existing_id != desired_id {
-            let mut new_id = desired_id.clone();
-            let mut counter = 1;
-
-            // Allow case-only renames only when both paths refer to the same filesystem entry (macOS/Windows)
-            while new_id != existing_id
-                && abs_path_from_id(&folder_path, &new_id)
-                    .map(|p| p.exists() && !is_same_filesystem_entry(&old_file_path, &p))
-                    .unwrap_or(false)
-            {
-                new_id = if let Some(ref prefix) = dir_prefix {
-                    format!("{}/{}-{}", prefix, sanitized_leaf, counter)
-                } else {
-                    format!("{}-{}", sanitized_leaf, counter)
-                };
-                counter += 1;
-            }
-
-            let new_file_path = abs_path_from_id(&folder_path, &new_id)?;
-            (new_id, new_file_path, Some((existing_id, old_file_path)))
-        } else {
-            (existing_id, old_file_path, None)
-        }
-    } else {
-        // New notes go in root
-        let mut new_id = sanitized_leaf.clone();
-        let mut counter = 1;
-
-        while abs_path_from_id(&folder_path, &new_id)
-            .map(|p| p.exists())
-            .unwrap_or(false)
-        {
-            new_id = format!("{}-{}", sanitized_leaf, counter);
-            counter += 1;
-        }
-
-        let new_file_path = abs_path_from_id(&folder_path, &new_id)?;
-        (new_id, new_file_path, None)
-    };
+    // Determine the file ID and path, handling renames (keeping ISO daily notes anchored to their date)
+    let (final_id, file_path, old_id) =
+        resolve_save_target_id(&folder_path, id, &sanitized_leaf)?;
 
     let is_case_only_rename = old_id
         .as_ref()
@@ -1531,11 +1593,11 @@ async fn save_note(
     // Write the file atomically (temp file + rename) so a crash or SMB blip can never leave a 0-byte note
     wikilinks::write_file_atomic(file_path.clone(), content.as_bytes().to_vec()).await?;
 
-    // Delete old file AFTER successful write (skip for case-only renames where both paths refer to the same file on macOS/Windows)
+    // Delete old file AFTER successful write (with short retry for transient Windows AV/sync locks)
     if !is_case_only_rename {
         if let Some((_, ref old_file_path)) = old_id {
             if old_file_path.exists() && *old_file_path != file_path {
-                let _ = fs::remove_file(old_file_path).await;
+                remove_file_with_retry(old_file_path).await;
             }
         }
     }
@@ -1975,6 +2037,7 @@ async fn open_or_create_daily_note(
         today.clone()
     };
 
+    let _save_guard = state.save_lock.lock().await;
     let file_path = abs_path_from_id(&folder_path, &daily_id)?;
     let created = !file_path.exists();
 
@@ -2011,9 +2074,7 @@ async fn open_or_create_daily_note(
             format!("# {}\n\n## Today\n\n- [ ] \n\n## Notes\n\n", today)
         };
 
-        fs::write(&file_path, &content)
-            .await
-            .map_err(|e| e.to_string())?;
+        wikilinks::write_file_atomic(file_path.clone(), content.as_bytes().to_vec()).await?;
     }
 
     let content = fs::read_to_string(&file_path)
@@ -4254,6 +4315,7 @@ pub fn run() {
                 file_watcher: Mutex::new(None),
                 search_index: Mutex::new(search_index),
                 debounce_map: Arc::new(Mutex::new(HashMap::new())),
+                save_lock: tokio::sync::Mutex::new(()),
             };
             app.manage(state);
 
@@ -5466,5 +5528,37 @@ Plain body.
             );
         }
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn audit_iso_daily_note_keeps_date_filename_on_heading_edit() {
+        assert!(is_iso_daily_note_id("Daily/2026-12-18"));
+        assert!(is_iso_daily_note_id("daily/2026-01-05"));
+        assert!(is_iso_daily_note_id("2026-12-18"));
+        assert!(!is_iso_daily_note_id("Daily/Standup"));
+        assert!(!is_iso_daily_note_id("Work/2026-12-18"));
+        assert!(!is_iso_daily_note_id("Daily/2026-13-01"));
+        assert!(!is_iso_daily_note_id("Daily/2026-12-18-extra"));
+
+        let root = PathBuf::from("/tmp/alderpad_daily_pin_test");
+        // Editing the H1 heading of an ISO daily note must keep its date ID (no duplicate on Today)
+        let (final_id, _, old_id) = resolve_save_target_id(
+            &root,
+            Some("Daily/2026-12-18".to_string()),
+            "Friday, Dec 18 — Sprint Review",
+        )
+        .unwrap();
+        assert_eq!(final_id, "Daily/2026-12-18");
+        assert!(old_id.is_none());
+
+        // Normal notes still rename when their H1 heading changes
+        let (normal_id, _, normal_old) = resolve_save_target_id(
+            &root,
+            Some("Work/Draft".to_string()),
+            "Final Spec",
+        )
+        .unwrap();
+        assert_eq!(normal_id, "Work/Final Spec");
+        assert_eq!(normal_old.map(|(id, _)| id), Some("Work/Draft".to_string()));
     }
 }

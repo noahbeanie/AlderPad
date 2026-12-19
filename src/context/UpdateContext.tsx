@@ -12,6 +12,7 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
+import { flushAllEditors } from "../lib/utils";
 
 export type UpdateStatus =
   | "idle"
@@ -178,6 +179,10 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     let downloadedBytes = 0;
 
     try {
+      // Flush all pending/in-flight editor saves before downloading & installing
+      // (on Windows, passive NSIS/MSI install terminates the app during downloadAndInstall)
+      await flushAllEditors();
+
       await update.downloadAndInstall((event) => {
         if (event.event === "Started") {
           totalBytes = event.data.contentLength ?? 0;
@@ -202,6 +207,8 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
         }
       });
 
+      // Flush again in case the user typed while the update was downloading
+      await flushAllEditors();
       toast.dismiss(toastId);
       await relaunch();
     } catch (err) {
